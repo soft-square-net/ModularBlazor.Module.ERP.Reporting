@@ -2,7 +2,7 @@
 
 Reports across the other ERP modules, for the ModularBlazor ERP. See `erp-architecture-plan.md`, phase 8 (slices R0 to R5).
 
-**Status: R2 done.** R0 gave the module, its company copy, the permissions and an empty dashboard. R1 adds the first report, **sales by customer, item and month** (revenue, quantity, cost of goods sold, margin), with an Excel file and a page. R2 adds the **13-week cash flow forecast** (opening bank balance, open invoices and bills by due date, payroll), with an Excel file and a page. The dashboard tiles (R4) and payroll cost (R3) are not built.
+**Status: R3 done.** R0 gave the module, its company copy, the permissions and an empty dashboard. R1 adds the first report, **sales by customer, item and month** (revenue, quantity, cost of goods sold, margin), with an Excel file and a page. R2 adds the **13-week cash flow forecast** (opening bank balance, open invoices and bills by due date, payroll), with an Excel file and a page. R3 adds **payroll cost by department and month** (gross, employer insurance, total cost, employee insurance, tax, deductions, net, headcount), from Payroll's new event, with an Excel file and a page. The dashboard tiles (R4) are not built.
 
 ## What it is
 
@@ -18,7 +18,7 @@ Reports across the other ERP modules, for the ModularBlazor ERP. See `erp-archit
 | R0 | **This repo**: the module from the template, companies copy, permissions, an empty dashboard page, added to the Suite playground as the tenth module | nothing |
 | R1 **Done** | Sales by customer, item and month: revenue, quantity, cost of goods sold, margin; table, Excel. (Drill from customer to documents is **not** in R1.) | Finance's posted sales events; Inventory's stock events for cost of goods sold |
 | R2 **Done** | Cash flow forecast by week for 13 weeks; table, Excel. Needs Finance 2026-12-23 or later (it publishes `bank-account-changed`) | Finance's sales, purchase and treasury events and bank balances; Payroll's run date and net |
-| R3 | Payroll cost by department and month | a new Payroll event `erp-payroll.run-posted.v1` with totals per department (never a person's pay); HR's employee copy |
+| R3 **Done** | Payroll cost by department and month; table, Excel. Needs Payroll 2026-12-23 or later (it publishes `run-posted`) | a new Payroll event `erp-payroll.run-posted.v1` with totals per department (never a person's pay); HR's employee copy |
 | R4 | Owner dashboard: cash, receivables and payables due, sales this month, stock value, payroll cost, pipeline, with drill-down | R1 to R3, Finance ageing, Inventory stock value, CRM opportunities |
 | R5 | Run in the Suite; every figure compared with the module's own screen; rebuild by replay | all |
 
@@ -58,6 +58,8 @@ R2 adds these (each handler is separate, so `erp-finance.sales-posted.v1` is rea
 | `erp-finance.treasury-posted.v1` | `settlements`: one row per (company, side, treasury number, document number) with the allocated amount. A receipt settles sales documents, a payment purchase documents. An advance (amount no document took) is not in the allocations and is ignored. A repeated treasury number counts once |
 | `erp-payroll.posting-requested.v1` | `payroll_runs`: per (company, document id such as `HQ-2026-11`) the date (the month's last day) and the amount of the role `net-pay-due`, **latest attempt only** (the document's version). Only source module `erp-payroll` and document type `payroll-run`; anything else is ignored. Never an employee's pay |
 
+| `erp-payroll.run-posted.v1` (new in Payroll, R3) | `payroll_cost_rows`: per (company, year, month, department) the headcount, gross, employer and employee insurance, tax, deductions and net, taken from a run **Finance booked**. **Totals per department only, never a person's pay.** Payroll's send number is the version: a newer send of a month changes its rows in place (a department the send no longer has goes to zero) and an older or repeated send changes nothing, whatever the arrival order. Employees with no department are one row with an empty key |
+
 Handlers never save (the platform saves with the inbox row). Nothing is published. One row per sales **line** (not per document) is kept, with the same document recognised by (company, kind, number).
 
 ### How cost of goods sold is joined
@@ -85,6 +87,14 @@ Sales documents in a currency other than the company's base currency are **not s
 - **Left out and counted:** documents (and payroll runs) in a currency other than the company's, as in R1 (a document is counted only if something of it is still open).
 - Not in R2: payments of tax, VAT and insurance, bank-account-specific balances, recurring costs, foreign currency, a probability of late payment, the forecast of future sales or purchases that are not yet invoiced.
 
+## Payroll cost (R3)
+
+- **Source:** `erp-payroll.run-posted.v1`, published by Payroll when Finance booked a run (so only booked runs are in the report; a run still being approved or refused by Finance is not). The department is the one the employee had when the payslip was worked out (Payroll keeps it on the payslip), from HR's employee event.
+- **Rows:** department (the Organization unit's path, newest seen; "No department" for the rest) or month. Headcount, gross pay, employer insurance, **total cost = gross + employer insurance**, employee insurance, income tax, deductions, net pay. By department the headcount is the **latest month's in the period** and the totals row too; by month it is that month's. Departments are ordered by total cost, biggest first, "No department" last; months by date. A monthly series is always returned as well.
+- **Period:** default this year up to today; a month counts when any day of it is in the period; at most 5 years.
+- **Left out and counted:** months of runs in another currency than the company's.
+- **Rule: totals per department only, never a person's pay.** But a department of one person shows that person's pay, so the page and its API need `erp-reporting.read` for someone who may read payroll; the page says so. (No minimum department size is applied in R3.)
+
 ## Company access (decision made in R1)
 
 R0 left open whether a user's company grants filter the reports. **Decision: they do.** A grant is for the whole tenant or for one company (resource scope `company:CODE`, the scope MasterData's company events carry). Every report and the dashboard check the company through `CompanyAccess`: the company must exist (the copy, else MasterData as the caller) **and** `IAccessScopes.HasPermissionAsync(permission, ["company:CODE"])` must be true, else the answer is 403. `erp-reporting.read` is checked for the report and the dashboard, `erp-reporting.export` for the Excel file. A tenant-wide grant sees every company. (The other ERP modules only ask MasterData about companies they do not hold; Reporting is stricter because it shows figures across modules.) The endpoint's own `RequirePermission` is the coarse check (the permission in some scope). Not yet tested against the real grant store: the tests use a fake `IAccessScopes`.
@@ -95,6 +105,8 @@ R0 left open whether a user's company grants filter the reports. **Decision: the
 - `GET /api/erp-reporting/sales/{company}?from=&to=&group=` (`erp-reporting.read`): sales by `group` = `customer` (default), `item` or `month` for the period (default: the current calendar year up to today; only `to` given: that year's start to it; only `from` given: up to today). Rows (key, names in both languages, revenue, quantity, cost of goods sold, margin, margin percent, null when the revenue is 0), a totals row, the monthly series of the dated figures, the count of documents in other currencies and of unassigned cost lines. `from` after `to`, a period over 5 years and an unknown group answer 400. Item names come from `item-changed` when known, else the code; customer names are the newest names an invoice carried, else the code.
 - `GET /api/erp-reporting/cash-flow/{company}?asOf=` (`erp-reporting.read`): the forecast (`CashFlowDto`: weeks, overdue, totals, lowest balance and week, the left-out counts and the projected-payroll facts). `asOf` more than 30 days from today answers 400.
 - `GET /api/erp-reporting/cash-flow/{company}/export?asOf=&arabic=` (`erp-reporting.export`): Excel `cash-flow-{company}.xlsx` (`{ fileName, content }`): one sheet "Cash flow" with the header (company, currency, period, opening balance, generated time), the overdue row, the 13 weeks, a bold totals row, the lowest balance and the notes.
+- `GET /api/erp-reporting/payroll-cost/{company}?from=&to=&group=` (`erp-reporting.read`): payroll cost by `group` = `department` (default) or `month` (`PayrollCostReportDto`: rows, totals, the monthly series, the latest month, the count of other-currency months left out). 400 for another group, a period the wrong way round or over 5 years.
+- `GET /api/erp-reporting/payroll-cost/{company}/export?from=&to=&group=&arabic=` (`erp-reporting.export`): Excel `payroll-cost-{company}-{group}.xlsx`: sheets *Payroll cost* and *Months*.
 - `GET /api/erp-reporting/sales/{company}/export?from=&to=&group=&arabic=` (`erp-reporting.export`): the same figures as an Excel file (`sales-{company}-{group}.xlsx`, returned as `{ fileName, content }` like CRM's pipeline export). Sheet 1: header (company, currency, period, generated time), the rows, a bold totals row and the "left out" notes; sheet 2: the monthly series. Written by a small built-in workbook writer (copied from CRM), no spreadsheet library.
 
 The query reads the company's sale rows of the period (index on company and date) and the company's delivery cost rows, stock document dates and order customers, then groups in memory. That is fine for a first version; a very large history would move the join into SQL (a later slice).
@@ -113,6 +125,8 @@ Which parts use MudTail components and which plain markup, honestly:
 - The tables are filled by a JavaScript component, so the bUnit tests check that the page renders two tables and test the row formatting (`SalesRowView`) directly, not the table's cells.
 
 - `/erp-reporting/cash-flow` (Reporting menu group, Cash flow forecast; also linked from the dashboard): filters (company, as-of date), the opening balance and the lowest balance with its week (in the **warning style** and with a message when it is below zero), the table of the weeks (the **overdue row first**, then 13 weeks; a week with projected payroll is marked), a totals row, the notes (overdue counted in week 1, **the payroll projection assumption**, documents after the 13 weeks, other currencies left out) and the Excel button. **No chart in R2**: a table.
+
+- `/erp-reporting/payroll-cost` (Reporting menu group, Payroll cost; also linked from the dashboard): filters (company, from, to, group by department / month), the rows table, a totals row, the notes (headcount month, other currencies left out, the per-department privacy rule), the Excel button and, when grouped by department, the monthly totals table. **No chart.** MudTail: `PageHeader` and `MudTailDataTable` (two). **Plain markup:** the pickers and date inputs, the totals row, the notes and the Excel button/link (as on the sales page).
 
 Which parts of the cash flow page use MudTail components and which plain markup, honestly: **MudTail:** `PageHeader` and one `MudTailDataTable` (the weeks). **Plain markup** (with MudTail's CSS classes): the company picker and the date input (no select or form component yet), the summary and the totals (definition lists: the table wrapper has no footer row), the warning (a `rp-warn` class on MudTail's error colour), the notes and the Excel button and link. The table is filled by a JavaScript component, so the bUnit tests check that the page renders one table and test the row formatting (`CashRowView`) directly.
 
@@ -138,4 +152,4 @@ Migrations are built for all four engines and tested on PostgreSQL only.
 
 ## Not yet
 
-The other reports (R3 and R4), drill from a customer to its documents, a chart, other currencies, rebuild by replay (R5).
+The owner dashboard (R4), a minimum department size for the payroll report, drill from a customer to its documents, a chart, other currencies, rebuild by replay (R5).

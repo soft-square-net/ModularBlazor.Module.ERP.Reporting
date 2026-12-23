@@ -9,6 +9,7 @@ public sealed class TextsTests
     [InlineData("Dashboard.razor")]
     [InlineData("SalesReport.razor")]
     [InlineData("CashFlow.razor")]
+    [InlineData("PayrollCost.razor")]
     [InlineData("ExportButton.razor")]
     public void EveryTextThePageAsksForHasAnArabicTranslation(string page)
     {

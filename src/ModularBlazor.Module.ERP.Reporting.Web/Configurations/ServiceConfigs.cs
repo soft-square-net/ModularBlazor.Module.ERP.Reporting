@@ -6,6 +6,7 @@ using ModularBlazor.Module.ERP.Reporting.Infrastructure;
 using ModularBlazor.Module.ERP.Reporting.UseCases;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Companies;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Cash;
+using ModularBlazor.Module.ERP.Reporting.UseCases.Payroll;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Sales;
 
 namespace ModularBlazor.Module.ERP.Reporting.Web.Configurations;
@@ -20,6 +21,7 @@ public static class ServiceConfigs
         services.AddScoped<CompanyAccess>();
         services.AddScoped<SalesReportService>();
         services.AddScoped<CashFlowService>();
+        services.AddScoped<PayrollCostService>();
         services.TryAddSingleton(TimeProvider.System);
 
         // Integration event handlers, by pattern; the same patterns are the manifest's Subscriptions.
@@ -36,6 +38,8 @@ public static class ServiceConfigs
         services.AddIntegrationHandler<PurchaseDueHandler>(ReportingEvents.PurchasePosted);
         services.AddIntegrationHandler<TreasuryPostedHandler>(ReportingEvents.TreasuryPosted);
         services.AddIntegrationHandler<PayrollPostingHandler>(ReportingEvents.PayrollPostingRequested);
+        // R3: payroll cost per department.
+        services.AddIntegrationHandler<RunPostedHandler>(ReportingEvents.PayrollRunPosted);
 
         services.AddMediatorSourceGen();
         return services;

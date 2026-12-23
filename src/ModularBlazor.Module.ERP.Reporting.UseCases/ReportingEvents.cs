@@ -36,7 +36,10 @@ public static class ReportingEvents
     /// <summary>Payroll's request to book a run: the run's date and net pay due (R2). Other modules' posting requests are not read.</summary>
     public const string PayrollPostingRequested = "erp-payroll.posting-requested.v1";
 
+    /// <summary>Payroll's booked runs, totalled per department: gross, employer insurance, net and headcount, never a person's pay (R3).</summary>
+    public const string PayrollRunPosted = "erp-payroll.run-posted.v1";
+
     /// <summary>The patterns this module handles (the manifest's <c>Subscriptions</c>).</summary>
     public static IReadOnlyList<string> Subscriptions { get; } = 
-        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested];
+        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested, PayrollRunPosted];
 }

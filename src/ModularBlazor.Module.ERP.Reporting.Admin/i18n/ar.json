@@ -57,5 +57,21 @@
   "{0} overdue documents are counted in week 1.": "{0} مستندات متأخرة تحتسب في الأسبوع 1.",
   "Payroll for {0} month ends is projected from the latest known run ({1}); it is an assumption.": "رواتب {0} من نهايات الأشهر متوقعة من آخر مسير معروف ({1}) وهي افتراض.",
   "{0} documents are due after the 13 weeks and are not in the table.": "{0} مستندات تستحق بعد الأسابيع الثلاثة عشر وليست في الجدول.",
-  "{0} payroll runs in other currencies are left out.": "{0} مسيرات رواتب بعملات أخرى مستبعدة."
+  "{0} payroll runs in other currencies are left out.": "{0} مسيرات رواتب بعملات أخرى مستبعدة.",
+  "Payroll cost": "تكلفة الرواتب",
+  "Payroll cost by department": "تكلفة الرواتب حسب القسم",
+  "Payroll cost by month": "تكلفة الرواتب حسب الشهر",
+  "Department": "القسم",
+  "Headcount": "عدد الموظفين",
+  "Gross pay": "إجمالي الأجور",
+  "Employer insurance": "تأمينات صاحب العمل",
+  "Total cost": "التكلفة الإجمالية",
+  "Employee insurance": "تأمينات الموظف",
+  "Income tax": "ضريبة الدخل",
+  "Deductions": "الاستقطاعات",
+  "Net pay": "صافي الأجور",
+  "No payroll was posted in this period.": "لم تُرحَّل رواتب في هذه الفترة.",
+  "Headcount is that of {0}, the latest month in the period.": "عدد الموظفين هو عدد {0}، آخر شهر في الفترة.",
+  "{0} months of runs in other currencies are left out.": "{0} أشهر من مسيرات بعملات أخرى مستبعدة.",
+  "These are totals per department. A department of one person shows that person's pay.": "هذه إجماليات لكل قسم. القسم الذي فيه شخص واحد يُظهر أجر ذلك الشخص."
 }

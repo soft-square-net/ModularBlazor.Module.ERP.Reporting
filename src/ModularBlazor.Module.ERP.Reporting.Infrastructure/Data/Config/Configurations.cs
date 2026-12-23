@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ModularBlazor.Module.ERP.Reporting.Core;
 using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
 
 namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data.Config;
@@ -178,5 +179,22 @@ public sealed class PayrollRunCopyConfiguration : IEntityTypeConfiguration<Payro
         run.Property(r => r.Currency).HasMaxLength(3);
         run.Property(r => r.NetPay).HasPrecision(19, 4);
         run.HasIndex(r => new { r.TenantId, r.CompanyCode, r.DocumentId }).IsUnique();
+    }
+}
+
+public sealed class PayrollCostRowConfiguration : IEntityTypeConfiguration<PayrollCostRow>
+{
+    public void Configure(EntityTypeBuilder<PayrollCostRow> row)
+    {
+        row.ToTable("payroll_cost_rows");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.DepartmentKey).HasMaxLength(36);
+        row.Property(r => r.DepartmentPath).HasMaxLength(500);
+        row.Property(r => r.Currency).HasMaxLength(3);
+        foreach (var money in new[] { nameof(PayrollCostRow.Gross), nameof(PayrollCostRow.EmployerInsurance), nameof(PayrollCostRow.EmployeeInsurance), nameof(PayrollCostRow.IncomeTax),
+                     nameof(PayrollCostRow.Deductions), nameof(PayrollCostRow.NetPay) })
+            row.Property(money).HasPrecision(19, 4);
+        row.Ignore(r => r.TotalCost);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Year, r.Month, r.DepartmentKey }).IsUnique();
     }
 }

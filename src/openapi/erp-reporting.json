@@ -2,8 +2,8 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Reporting",
-    "description": "ERP Reporting: reports across the other ERP modules, built from this module's own copies of their events. It owns no business data and publishes no events. R1: sales by customer, item and month, with an Excel file. R2: the 13-week cash flow forecast, with an Excel file.",
-    "version": "0.3.0"
+    "description": "ERP Reporting: reports across the other ERP modules, built from this module's own copies of their events. It owns no business data and publishes no events. R1: sales by customer, item and month, with an Excel file. R2: the 13-week cash flow forecast, with an Excel file. R3: payroll cost by department and month, from Payroll's totals only (never a person's pay), with an Excel file.",
+    "version": "0.4.0"
   },
   "servers": [
     {
@@ -100,6 +100,120 @@
           "Reporting"
         ],
         "operationId": "Reporting_ExportSalesReport",
+        "parameters": [
+          {
+            "name": "company",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arabic",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/erp-reporting/payroll-cost/{company}": {
+      "get": {
+        "tags": [
+          "Reporting"
+        ],
+        "operationId": "Reporting_GetPayrollCost",
+        "parameters": [
+          {
+            "name": "company",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollCostReportDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/erp-reporting/payroll-cost/{company}/export": {
+      "get": {
+        "tags": [
+          "Reporting"
+        ],
+        "operationId": "Reporting_ExportPayrollCost",
         "parameters": [
           {
             "name": "company",
@@ -541,6 +655,129 @@
           "content": {
             "type": "string",
             "format": "byte"
+          }
+        }
+      },
+      "PayrollCostReportDto": {
+        "required": [
+          "companyCode",
+          "currency",
+          "from",
+          "to",
+          "group",
+          "latestMonth",
+          "rows",
+          "totals",
+          "months",
+          "otherCurrencyRuns",
+          "generatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "companyCode": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "group": {
+            "type": "string"
+          },
+          "latestMonth": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollCostRowDto"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PayrollCostRowDto"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollCostRowDto"
+            }
+          },
+          "otherCurrencyRuns": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PayrollCostRowDto": {
+        "required": [
+          "key",
+          "nameEn",
+          "nameAr",
+          "headcount",
+          "gross",
+          "employerInsurance",
+          "totalCost",
+          "employeeInsurance",
+          "incomeTax",
+          "deductions",
+          "netPay"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "headcount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gross": {
+            "type": "number",
+            "format": "double"
+          },
+          "employerInsurance": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalCost": {
+            "type": "number",
+            "format": "double"
+          },
+          "employeeInsurance": {
+            "type": "number",
+            "format": "double"
+          },
+          "incomeTax": {
+            "type": "number",
+            "format": "double"
+          },
+          "deductions": {
+            "type": "number",
+            "format": "double"
+          },
+          "netPay": {
+            "type": "number",
+            "format": "double"
           }
         }
       },

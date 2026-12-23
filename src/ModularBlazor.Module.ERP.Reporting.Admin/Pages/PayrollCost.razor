@@ -1,0 +1,162 @@
+@page "/erp-reporting/payroll-cost"
+@inherits ReportingPageBase
+@using System.Globalization
+@using System.Net.Http.Json
+
+@* Payroll cost by department or month: gross pay, the employer's insurance, the total cost, the employee's insurance, tax, deductions and net pay in the company's
+   currency, with an Excel file. The figures are Payroll's totals per department, never a person's pay; a department of one person shows that person's pay, so this page
+   is for whoever may read payroll. The rows are a MudTail data table; the filters, the totals, the notes and the Excel link are plain markup (MudTail has no form
+   component or table footer yet). There is no chart. *@
+
+<PageHeader Title="@L["Payroll cost"]" />
+
+<div class="mud-container rp-page">
+  <header class="rp-header">
+    <label class="rp-field">@L["Company"]
+      <select id="rp-company" class="mud-input-slot" value="@_company" @onchange="ChooseCompanyAsync" disabled="@Busy">
+        @foreach (var c in _companies)
+        {
+          <option value="@c.Code">@($"{c.Code} - {Name(c.NameEn, c.NameAr)}")</option>
+        }
+      </select>
+    </label>
+    <form class="rp-filters" id="rp-filter" @onsubmit="LoadAsync" @onsubmit:preventDefault>
+      <label class="rp-field">@L["From"]<input id="rp-f-from" type="date" class="mud-input-slot" dir="ltr" @bind="_from" /></label>
+      <label class="rp-field">@L["To"]<input id="rp-f-to" type="date" class="mud-input-slot" dir="ltr" @bind="_to" /></label>
+      <label class="rp-field">@L["Group by"]
+        <select id="rp-f-group" class="mud-input-slot" @bind="_group">
+          <option value="department">@L["Department"]</option>
+          <option value="month">@L["Month"]</option>
+        </select>
+      </label>
+      <button type="submit" id="rp-f-go" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@(Busy || _company.Length == 0)">@L["Show"]</button>
+    </form>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 rp-error" role="alert">@Error</p>
+  }
+
+  @if (_report is { } r)
+  {
+    <section class="mud-paper mud-elevation-2 rp-card" id="rp-payroll-card">
+      <h2 class="mud-typography mud-typography-h6">@(r.Group == "month" ? L["Payroll cost by month"].Value : L["Payroll cost by department"].Value) (@r.Currency)</h2>
+      <p class="mud-typography mud-typography-body2 rp-muted" id="rp-period" dir="ltr">@r.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) .. @r.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</p>
+      <MudTailDataTable @ref="_table" Columns="Columns" EmptyText="@L["No payroll was posted in this period."]" />
+      <dl class="rp-totals" id="rp-totals">
+        <div><dt>@L["Total"]</dt><dd></dd></div>
+        <div><dt>@L["Headcount"]</dt><dd id="rp-t-headcount">@PayrollCostRowView.Count(r.Totals.Headcount)</dd></div>
+        <div><dt>@L["Gross pay"]</dt><dd id="rp-t-gross">@PayrollCostRowView.Money(r.Totals.Gross)</dd></div>
+        <div><dt>@L["Employer insurance"]</dt><dd id="rp-t-employer">@PayrollCostRowView.Money(r.Totals.EmployerInsurance)</dd></div>
+        <div><dt>@L["Total cost"]</dt><dd id="rp-t-cost">@PayrollCostRowView.Money(r.Totals.TotalCost)</dd></div>
+        <div><dt>@L["Employee insurance"]</dt><dd id="rp-t-employee">@PayrollCostRowView.Money(r.Totals.EmployeeInsurance)</dd></div>
+        <div><dt>@L["Income tax"]</dt><dd id="rp-t-tax">@PayrollCostRowView.Money(r.Totals.IncomeTax)</dd></div>
+        <div><dt>@L["Deductions"]</dt><dd id="rp-t-deductions">@PayrollCostRowView.Money(r.Totals.Deductions)</dd></div>
+        <div><dt>@L["Net pay"]</dt><dd id="rp-t-net">@PayrollCostRowView.Money(r.Totals.NetPay)</dd></div>
+      </dl>
+      @if (r.LatestMonth is not null)
+      {
+        <p class="mud-typography mud-typography-body2 rp-muted" id="rp-latest">@L["Headcount is that of {0}, the latest month in the period.", r.LatestMonth]</p>
+      }
+      @if (r.OtherCurrencyRuns > 0)
+      {
+        <p class="mud-typography mud-typography-body2 rp-muted" id="rp-other">@L["{0} months of runs in other currencies are left out.", r.OtherCurrencyRuns]</p>
+      }
+      <p class="mud-typography mud-typography-body2 rp-muted" id="rp-privacy">@L["These are totals per department. A department of one person shows that person's pay."]</p>
+      <ExportButton About="@($"{_company}|{_from}|{_to}|{_group}")" Export="@((client, arabic) => client.ExportPayrollCostAsync(_company, ToDay(_from), ToDay(_to), _group, arabic))" />
+    </section>
+
+    @if (r.Group != "month")
+    {
+      <section class="mud-paper mud-elevation-2 rp-card" id="rp-months-card">
+        <h2 class="mud-typography mud-typography-h6">@L["Monthly totals"]</h2>
+        <MudTailDataTable @ref="_monthsTable" Columns="MonthColumns" EmptyText="@L["No payroll was posted in this period."]" />
+      </section>
+    }
+  }
+</div>
+
+@code {
+  private sealed record Company(string Code, string NameEn, string NameAr);
+
+  private List<Company> _companies = [];
+  private string _company = "";
+  private DateTime? _from;
+  private DateTime? _to;
+  private string _group = "department";
+  private PayrollCostReportDto? _report;
+  private MudTailDataTable? _table;
+  private MudTailDataTable? _monthsTable;
+  private List<object>? _rows;
+  private List<object>? _monthRows;
+
+  private IReadOnlyList<object> Columns =>
+  [
+    new { key = "name", title = _report?.Group == "month" ? L["Month"].Value : L["Department"].Value },
+    .. FigureColumns(),
+  ];
+
+  private IReadOnlyList<object> MonthColumns =>
+  [
+    new { key = "name", title = L["Month"].Value },
+    .. FigureColumns(),
+  ];
+
+  private object[] FigureColumns() =>
+  [
+    new { key = "headcount", title = L["Headcount"].Value, width = "100px" },
+    new { key = "gross", title = L["Gross pay"].Value, width = "130px" },
+    new { key = "employer", title = L["Employer insurance"].Value, width = "130px" },
+    new { key = "cost", title = L["Total cost"].Value, width = "130px" },
+    new { key = "employee", title = L["Employee insurance"].Value, width = "130px" },
+    new { key = "tax", title = L["Income tax"].Value, width = "120px" },
+    new { key = "deductions", title = L["Deductions"].Value, width = "120px" },
+    new { key = "net", title = L["Net pay"].Value, width = "130px" },
+  ];
+
+  private static DateOnly? ToDay(DateTime? d) => d is { } v ? DateOnly.FromDateTime(v) : null;
+
+  private object Row(PayrollCostRowDto x) => PayrollCostRowView.Of(x, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar");
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender)
+    {
+      await RunAsync(async () =>
+      {
+        _companies = await HttpClients.CreateClient(HttpClientNames.WebApi).GetFromJsonAsync<List<Company>>("api/erp-masterdata/companies") ?? [];
+        _company = _companies.FirstOrDefault()?.Code ?? "";
+      });
+      await LoadAsync();
+    }
+    if (_rows is { } rows && _table is not null)
+    {
+      _rows = null;
+      await _table.SetDataAsync(rows);
+    }
+    if (_monthRows is { } months && _monthsTable is not null)
+    {
+      _monthRows = null;
+      await _monthsTable.SetDataAsync(months);
+    }
+  }
+
+  private async Task ChooseCompanyAsync(ChangeEventArgs e)
+  {
+    _company = e.Value?.ToString() ?? "";
+    await LoadAsync();
+  }
+
+  private async Task LoadAsync()
+  {
+    if (_company.Length == 0) return;
+    await RunAsync(async () =>
+    {
+      var r = await Api.GetPayrollCostAsync(_company, ToDay(_from), ToDay(_to), _group);
+      _report = r;
+      _rows = [.. r.Rows.Select(Row)];
+      _monthRows = [.. r.Months.Select(Row)];
+    });
+  }
+}

@@ -368,6 +368,84 @@ namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data.Migrations.Orac
                     b.ToTable("erp_reporting_companies", (string)null);
                 });
 
+            modelBuilder.Entity("ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate.PayrollCostRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(10)");
+
+                    OraclePropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CompanyCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("NVARCHAR2(3)");
+
+                    b.Property<decimal>("Deductions")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("DECIMAL(19,4)");
+
+                    b.Property<string>("DepartmentKey")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("NVARCHAR2(36)");
+
+                    b.Property<string>("DepartmentPath")
+                        .HasMaxLength(500)
+                        .HasColumnType("NVARCHAR2(500)");
+
+                    b.Property<decimal>("EmployeeInsurance")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("DECIMAL(19,4)");
+
+                    b.Property<decimal>("EmployerInsurance")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("DECIMAL(19,4)");
+
+                    b.Property<decimal>("Gross")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("DECIMAL(19,4)");
+
+                    b.Property<int>("Headcount")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<decimal>("IncomeTax")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("DECIMAL(19,4)");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<decimal>("NetPay")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("DECIMAL(19,4)");
+
+                    b.Property<int>("SourceVersion")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "CompanyCode", "Year", "Month", "DepartmentKey")
+                        .IsUnique();
+
+                    b.ToTable("erp_reporting_payroll_cost_rows", (string)null);
+                });
+
             modelBuilder.Entity("ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate.DeliveryCostRow", b =>
                 {
                     b.Property<int>("Id")

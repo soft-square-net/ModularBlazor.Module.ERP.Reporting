@@ -79,6 +79,20 @@ public sealed class FakeApi : HttpMessageHandler
               "projectedPayrollMonths": 2, "projectedPayrollAmount": 900, "projectedFromRun": "HQ-2027-06", "generatedAt": "2027-06-15T09:00:00+00:00"
             }
             """,
+        ["/api/erp-reporting/payroll-cost/HQ"] = """
+            {
+              "companyCode": "HQ", "currency": "EGP", "from": "2027-01-01", "to": "2027-06-15", "group": "department", "latestMonth": "2027-06",
+              "rows": [
+                { "key": "u1", "nameEn": "/hq/press", "nameAr": "/hq/press", "headcount": 4, "gross": 40000, "employerInsurance": 7500, "totalCost": 47500, "employeeInsurance": 4400, "incomeTax": 3000.5, "deductions": 300, "netPay": 32299.5 }
+              ],
+              "totals": { "key": "", "nameEn": "Total", "nameAr": "الإجمالي", "headcount": 4, "gross": 40000, "employerInsurance": 7500, "totalCost": 47500, "employeeInsurance": 4400, "incomeTax": 3000.5, "deductions": 300, "netPay": 32000 },
+              "months": [ { "key": "2027-06", "nameEn": "2027-06", "nameAr": "2027-06", "headcount": 4, "gross": 40000, "employerInsurance": 7500, "totalCost": 47500, "employeeInsurance": 4400, "incomeTax": 3000.5, "deductions": 300, "netPay": 32299.5 } ],
+              "otherCurrencyRuns": 1, "generatedAt": "2027-06-15T09:00:00+00:00"
+            }
+            """,
+        ["/api/erp-reporting/payroll-cost/HQ/export"] = """
+            { "fileName": "payroll-cost-HQ-department.xlsx", "content": "UEs=" }
+            """,
         ["/api/erp-reporting/cash-flow/HQ/export"] = """
             { "fileName": "cash-flow-HQ.xlsx", "content": "UEs=" }
             """,

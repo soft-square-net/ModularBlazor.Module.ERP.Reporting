@@ -57,5 +57,21 @@
   "{0} overdue documents are counted in week 1.": "{0} overdue documents are counted in week 1.",
   "Payroll for {0} month ends is projected from the latest known run ({1}); it is an assumption.": "Payroll for {0} month ends is projected from the latest known run ({1}); it is an assumption.",
   "{0} documents are due after the 13 weeks and are not in the table.": "{0} documents are due after the 13 weeks and are not in the table.",
-  "{0} payroll runs in other currencies are left out.": "{0} payroll runs in other currencies are left out."
+  "{0} payroll runs in other currencies are left out.": "{0} payroll runs in other currencies are left out.",
+  "Payroll cost": "Payroll cost",
+  "Payroll cost by department": "Payroll cost by department",
+  "Payroll cost by month": "Payroll cost by month",
+  "Department": "Department",
+  "Headcount": "Headcount",
+  "Gross pay": "Gross pay",
+  "Employer insurance": "Employer insurance",
+  "Total cost": "Total cost",
+  "Employee insurance": "Employee insurance",
+  "Income tax": "Income tax",
+  "Deductions": "Deductions",
+  "Net pay": "Net pay",
+  "No payroll was posted in this period.": "No payroll was posted in this period.",
+  "Headcount is that of {0}, the latest month in the period.": "Headcount is that of {0}, the latest month in the period.",
+  "{0} months of runs in other currencies are left out.": "{0} months of runs in other currencies are left out.",
+  "These are totals per department. A department of one person shows that person's pay.": "These are totals per department. A department of one person shows that person's pay."
 }

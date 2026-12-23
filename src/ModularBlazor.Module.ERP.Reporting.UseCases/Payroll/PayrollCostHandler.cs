@@ -1,0 +1,42 @@
+using soft.square.net.WebApi.Contracts.Messaging;
+using ModularBlazor.Module.ERP.Reporting.Core;
+using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
+
+namespace ModularBlazor.Module.ERP.Reporting.UseCases.Payroll;
+
+/// <summary>One department's totals in <c>erp-payroll.run-posted.v1</c>. Never a person's pay. <c>UnitId</c> is null for employees with no department.</summary>
+public sealed record DepartmentTotals(
+    Guid? UnitId, string? Path, int Headcount, decimal Gross, decimal EmployerInsurance, decimal EmployeeInsurance, decimal IncomeTax, decimal Deductions, decimal NetPay);
+
+/// <summary><c>erp-payroll.run-posted.v1</c>: a run Finance booked. <c>Version</c> is Payroll's send number; a later send of the same month replaces an earlier one.</summary>
+public sealed record RunPosted(string CompanyCode, int Year, int Month, string Currency, string EntryNumber, int Version, IReadOnlyList<DepartmentTotals>? Departments);
+
+/// <summary>
+/// Keeps the month's totals per department. A newer send changes the rows in place (a department the send no longer has is set to zero); an older or repeated send
+/// changes nothing, however late it arrives. The platform saves with the inbox row, so the handler never saves (a new row goes through the repository, as in the other copies).
+/// </summary>
+public sealed class RunPostedHandler(IRepository<PayrollCostRow> rows) : IIntegrationEventHandler
+{
+    public async Task HandleAsync(IntegrationEnvelope envelope, CancellationToken ct)
+    {
+        var e = envelope.DataAs<RunPosted>();
+        var company = Rules.Code(e.CompanyCode);
+        if (company.Length == 0 || e.Year is < 2000 or > 2100 || e.Month is < 1 or > 12 || e.Departments is null) return;
+
+        var held = (await rows.ListAsync(new PayrollCostRowsOfMonthSpec(company, e.Year, e.Month), ct)).ToDictionary(r => r.DepartmentKey);
+        if (held.Values.Any(r => r.SourceVersion >= e.Version)) return; // an older or repeated send: every send writes all the month's rows with its own version
+        var sent = new HashSet<string>();
+        foreach (var d in e.Departments)
+        {
+            var key = PayrollCostRow.KeyOf(d.UnitId);
+            if (!sent.Add(key)) continue; // two entries for one department: the first counts
+            if (held.TryGetValue(key, out var row))
+                row.Apply(d.Path, e.Currency, d.Headcount, d.Gross, d.EmployerInsurance, d.EmployeeInsurance, d.IncomeTax, d.Deductions, d.NetPay, e.Version);
+            else
+                await rows.AddAsync(PayrollCostRow.Create(company, e.Year, e.Month, key, d.Path, e.Currency, d.Headcount, d.Gross, d.EmployerInsurance, d.EmployeeInsurance, d.IncomeTax,
+                    d.Deductions, d.NetPay, e.Version), ct);
+        }
+        foreach (var (key, row) in held.Where(h => !sent.Contains(h.Key)))
+            row.Apply(row.DepartmentPath, e.Currency, 0, 0, 0, 0, 0, 0, 0, e.Version);
+    }
+}

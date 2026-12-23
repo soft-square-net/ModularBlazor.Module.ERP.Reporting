@@ -12,3 +12,4 @@ using soft.square.net.ModularBlazor.Abstractions.Shell;
 [assembly: MenuLink("erp-reporting-dashboard", "Dashboard", "erp-reporting/dashboard", Parent = "reporting", Order = 0)]
 [assembly: MenuLink("erp-reporting-sales", "Sales by customer and item", "erp-reporting/sales", Parent = "reporting", Order = 1)]
 [assembly: MenuLink("erp-reporting-cash-flow", "Cash flow forecast", "erp-reporting/cash-flow", Parent = "reporting", Order = 2)]
+[assembly: MenuLink("erp-reporting-payroll-cost", "Payroll cost", "erp-reporting/payroll-cost", Parent = "reporting", Order = 3)]
