@@ -174,8 +174,8 @@ Migrations are built for all four engines and tested on PostgreSQL only.
 
 The platform deletes sent outbox rows after 7 days, so a module that joins late cannot read the past from the bus. Each source module therefore has an admin **replay** that re-publishes current-state events from what it stores now (0.2.0 of each): `POST /api/erp-masterdata/replay`, `/api/erp-finance/replay/{company}` (`?events=` to choose; `sales-posted` is only sent when named, because EInvoicing also reads it and ignores replayed ones for ETA), `/api/erp-inventory/replay/{company}`, `/api/erp-sales/replay/{company}`, `/api/erp-payroll/replay/{company}`, `/api/erp-crm/replay/{company}`. Each needs its own `<module>.replay` permission. Reporting's copies take only a newer version and a document once, so a replay adds what is missing and a second run changes nothing (checked in the Suite).
 
-Not replayed: Payroll's `posting-requested` (Finance would answer it as a repeat). Reporting's cash-flow forecast keeps a payroll amount per run from that event, so runs booked before Reporting subscribed are missing from the forecast's payroll weeks; reading net pay from `run-posted` instead would fix it.
+Not replayed: Payroll's `posting-requested` (Finance would answer it as a repeat). The cash flow forecast does not need it for history: a `run-posted` for a run the forecast holds no copy of gives that run a payroll amount (the departments' net pay summed, on the month end, which is Payroll's pay date, with attempt 0 so a real posting request replaces it). A run the forecast already holds is left alone; a later send of the same month does not update a copy made this way (rare; the real request does).
 
 ## Not yet
 
-A minimum department size for the payroll report, drill from a customer to its documents, a chart, other currencies, payroll history in the cash flow forecast from `run-posted`.
+A minimum department size for the payroll report, drill from a customer to its documents, a chart, other currencies.

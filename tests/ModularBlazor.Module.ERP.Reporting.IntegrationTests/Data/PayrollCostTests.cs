@@ -6,10 +6,12 @@ using Microsoft.EntityFrameworkCore;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Data;
+using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Infrastructure.Data;
 using ModularBlazor.Module.ERP.Reporting.UseCases;
+using ModularBlazor.Module.ERP.Reporting.UseCases.Cash;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Companies;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Payroll;
 
@@ -65,7 +67,7 @@ public sealed class PayrollCostTests(PostgreSqlDatabase database) : IClassFixtur
         {
             var envelope = new IntegrationEnvelope(Guid.NewGuid(), ReportingEvents.PayrollRunPosted, "copy", "x", DateTimeOffset.UnixEpoch, "test", "erp-payroll",
                 System.Text.Json.JsonSerializer.SerializeToElement(e, IntegrationEnvelope.JsonOptions));
-            await new RunPostedHandler(new EfRepository<PayrollCostRow>(context)).HandleAsync(envelope, Ct);
+            await new RunPostedHandler(new EfRepository<PayrollCostRow>(context), new EfRepository<PayrollRunCopy>(context)).HandleAsync(envelope, Ct);
             await context.SaveChangesAsync(Ct);
         }
     }
@@ -141,10 +143,45 @@ public sealed class PayrollCostTests(PostgreSqlDatabase database) : IClassFixtur
         await using var context = await TenantAsync("pc5");
         var bad = new IntegrationEnvelope(Guid.NewGuid(), ReportingEvents.PayrollRunPosted, "copy", "x", DateTimeOffset.UnixEpoch, "test", "erp-payroll",
             System.Text.Json.JsonSerializer.SerializeToElement(new { companyCode = "HQ", year = 2027, month = 13, currency = "EGP", entryNumber = "J", version = 1, departments = new[] { Dept(Press, "/p", 1, 1m, 0m) } }, IntegrationEnvelope.JsonOptions));
-        await new RunPostedHandler(new EfRepository<PayrollCostRow>(context)).HandleAsync(bad, Ct);
+        await new RunPostedHandler(new EfRepository<PayrollCostRow>(context), new EfRepository<PayrollRunCopy>(context)).HandleAsync(bad, Ct);
         await Hear(context, new RunPosted("HQ", 2027, 5, "EGP", "J", 1, null));
 
         (await context.Set<PayrollCostRow>().CountAsync(Ct)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ARunBookedBeforeTheForecastSubscribedGivesItsNetPayOnTheMonthEndAndARealPostingRequestReplacesIt()
+    {
+        await using var context = await TenantAsync("pc9");
+        await Hear(context, Run(5, 1, "EGP", "HQ", Dept(Press, "/hq/press", 3, 30000m, 0m, 24000m), Dept(null, null, 1, 9000m, 0m, 7500m)));
+
+        var copy = await context.Set<PayrollRunCopy>().AsNoTracking().SingleAsync(Ct);
+        (copy.DocumentId, copy.Date, copy.NetPay, copy.Currency, copy.Attempt).ShouldBe(("HQ-2027-05", new DateOnly(2027, 5, 31), 31500m, "EGP", 0));
+
+        // a second send of the month, or the real request, never adds a second copy; the request replaces the derived one
+        await Hear(context, Run(5, 2, "EGP", "HQ", Dept(Press, "/hq/press", 3, 30000m, 0m, 24000m)));
+        var request = new IntegrationEnvelope(Guid.NewGuid(), ReportingEvents.PayrollPostingRequested, "copy", "x", DateTimeOffset.UnixEpoch, "test", "erp-payroll",
+            System.Text.Json.JsonSerializer.SerializeToElement(new PayrollPostingRequested(new PayrollDocumentRef("erp-payroll", "payroll-run", "HQ-2027-05", 1), "HQ", new DateOnly(2027, 5, 31), "EGP",
+                [new PayrollPostingLine("net-pay-due", 24100m)]), IntegrationEnvelope.JsonOptions));
+        await new PayrollPostingHandler(new EfRepository<PayrollRunCopy>(context)).HandleAsync(request, Ct);
+        await context.SaveChangesAsync(Ct);
+        context.ChangeTracker.Clear();
+
+        var after = await context.Set<PayrollRunCopy>().AsNoTracking().SingleAsync(Ct);
+        (after.NetPay, after.Attempt).ShouldBe((24100m, 1));
+    }
+
+    [Fact]
+    public async Task APostingRequestHeldAlreadyIsNotTouchedByARunPosted()
+    {
+        await using var context = await TenantAsync("pc10");
+        context.Add(PayrollRunCopy.Create("HQ", "HQ-2027-05", new DateOnly(2027, 5, 31), 24100m, "EGP", 3));
+        await context.SaveChangesAsync(Ct);
+
+        await Hear(context, Run(5, 1, "EGP", "HQ", Dept(Press, "/hq/press", 3, 30000m, 0m, 99999m)));
+
+        var copy = await context.Set<PayrollRunCopy>().AsNoTracking().SingleAsync(Ct);
+        (copy.NetPay, copy.Attempt).ShouldBe((24100m, 3));
     }
 
     [Fact]
