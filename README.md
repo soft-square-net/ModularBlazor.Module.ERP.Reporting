@@ -170,6 +170,12 @@ Migrations are built for all four engines and tested on PostgreSQL only.
 
 `.github/workflows/build.yml` builds and tests on every push. The new repository needs the organisation secret `PACKAGES_TOKEN` to include it, or the build cannot read the platform's packages (403): that is the owner's step, not done here.
 
+## Catching up on history (R5)
+
+The platform deletes sent outbox rows after 7 days, so a module that joins late cannot read the past from the bus. Each source module therefore has an admin **replay** that re-publishes current-state events from what it stores now (0.2.0 of each): `POST /api/erp-masterdata/replay`, `/api/erp-finance/replay/{company}` (`?events=` to choose; `sales-posted` is only sent when named, because EInvoicing also reads it and ignores replayed ones for ETA), `/api/erp-inventory/replay/{company}`, `/api/erp-sales/replay/{company}`, `/api/erp-payroll/replay/{company}`, `/api/erp-crm/replay/{company}`. Each needs its own `<module>.replay` permission. Reporting's copies take only a newer version and a document once, so a replay adds what is missing and a second run changes nothing (checked in the Suite).
+
+Not replayed: Payroll's `posting-requested` (Finance would answer it as a repeat). Reporting's cash-flow forecast keeps a payroll amount per run from that event, so runs booked before Reporting subscribed are missing from the forecast's payroll weeks; reading net pay from `run-posted` instead would fix it.
+
 ## Not yet
 
-A minimum department size for the payroll report, drill from a customer to its documents, a chart, other currencies, rebuild by replay (R5).
+A minimum department size for the payroll report, drill from a customer to its documents, a chart, other currencies, payroll history in the cash flow forecast from `run-posted`.
