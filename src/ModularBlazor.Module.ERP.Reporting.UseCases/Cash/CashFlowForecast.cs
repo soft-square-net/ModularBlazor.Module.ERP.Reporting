@@ -55,15 +55,15 @@ public static class CashFlowForecast
         return (Clean(accounts.Sum(a => byAccount.GetValueOrDefault(a))), accounts.Count);
     }
 
-    private sealed record Flow(bool Receipt, DateOnly Due, decimal Amount);
+    /// <summary>What is still to come in or go out for one document: a receipt (customer side) or a payment, due on a day.</summary>
+    public sealed record Flow(bool Receipt, DateOnly Due, decimal Amount);
 
-    public static CashFlowDto Build(
-        string company, string currency, DateOnly asOf, DateTimeOffset now, IEnumerable<BankAccountCopy> banks, IEnumerable<LedgerBalance> balances,
-        IEnumerable<OpenItemRow> items, IEnumerable<SettlementRow> settlements, IEnumerable<PayrollRunCopy> runs)
+    /// <summary>
+    /// The open amounts of the company's documents in its currency: what is left of each invoice or bill after receipts, payments and notes (never below nothing); a note whose
+    /// original is unknown stands on its own, negative. Documents in other currencies are left out and counted. Used by the forecast and by the dashboard's receivables and payables.
+    /// </summary>
+    public static (List<Flow> Flows, int OtherCurrency) OpenFlows(IEnumerable<OpenItemRow> items, IEnumerable<SettlementRow> settlements, string currency)
     {
-        var (opening, bankCount) = OpeningBalance(banks, balances);
-        var horizonEnd = asOf.AddDays(HorizonDays - 1);
-
         var all = items.ToList();
         var settled = settlements.GroupBy(s => (s.Side, s.DocumentNumber)).ToDictionary(g => g.Key, g => g.Sum(s => s.Amount));
         var documents = all.Where(i => !OpenSides.IsNote(i.Kind)).ToDictionary(i => (i.Side, i.Number), i => i);
@@ -95,6 +95,17 @@ public static class CashFlowForecast
             if (!string.Equals(n.Currency, currency, StringComparison.OrdinalIgnoreCase)) { other++; continue; }
             flows.Add(new(n.Side == OpenSides.Sales, n.DueDate, -n.Gross));
         }
+        return (flows, other);
+    }
+
+    public static CashFlowDto Build(
+        string company, string currency, DateOnly asOf, DateTimeOffset now, IEnumerable<BankAccountCopy> banks, IEnumerable<LedgerBalance> balances,
+        IEnumerable<OpenItemRow> items, IEnumerable<SettlementRow> settlements, IEnumerable<PayrollRunCopy> runs)
+    {
+        var (opening, bankCount) = OpeningBalance(banks, balances);
+        var horizonEnd = asOf.AddDays(HorizonDays - 1);
+
+        var (flows, other) = OpenFlows(items, settlements, currency);
 
         var receipts = new decimal[Weeks];
         var payments = new decimal[Weeks];

@@ -84,18 +84,19 @@ public sealed class CompanyCopyTests(PostgreSqlDatabase database) : IClassFixtur
     }
 
     [Fact]
-    public async Task TheDashboardOfAKnownCompanyIsEmptyAndOfAnUnknownOneNotFound()
+    public async Task TheDashboardOfAKnownCompanyHasSevenNoDataTilesAndOfAnUnknownOneNotFound()
     {
         await using var context = database.For("dash1");
         context.Add(CompanyCopy.Create("HQ", "Nile Press", "دار النيل", "EGP", true, 1));
         await context.SaveChangesAsync(Ct);
-        var handler = new GetDashboardHandler(new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), new AllowAll()), new Clock());
+        var handler = new GetDashboardHandler(DashboardTests.Service(context, new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), new AllowAll()), new Clock()));
 
         var known = await handler.Handle(new GetDashboardQuery("hq"), Ct);
         var unknown = await handler.Handle(new GetDashboardQuery("NOPE"), Ct);
 
         known.IsSuccess.ShouldBeTrue();
-        (known.Value.CompanyCode, known.Value.BaseCurrency, known.Value.Tiles.Count).ShouldBe(("HQ", "EGP", 0));
+        (known.Value.CompanyCode, known.Value.BaseCurrency, known.Value.Tiles.Count).ShouldBe(("HQ", "EGP", 7));
+        known.Value.Tiles.ShouldAllBe(t => !t.HasData);
         unknown.Status.ShouldBe(Ardalis.Result.ResultStatus.NotFound);
     }
 }

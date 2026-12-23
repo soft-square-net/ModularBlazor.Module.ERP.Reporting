@@ -54,7 +54,14 @@ public sealed class FakeApi : HttpMessageHandler
             [ { "code": "HQ", "nameEn": "Nile Press", "nameAr": "دار النيل", "baseCurrency": "EGP" } ]
             """,
         ["/api/erp-reporting/dashboard/HQ"] = """
-            { "companyCode": "HQ", "nameEn": "Nile Press", "nameAr": "دار النيل", "baseCurrency": "EGP", "generatedAt": "2027-03-15T09:00:00+00:00", "tiles": [] }
+            { "companyCode": "HQ", "nameEn": "Nile Press", "nameAr": "دار النيل", "baseCurrency": "EGP", "generatedAt": "2027-03-15T09:00:00+00:00", "tiles": [
+              { "code": "cash", "titleEn": "Cash", "titleAr": "النقدية", "value": "10,400.00 EGP", "drillTo": "erp-reporting/cash-flow", "hasData": true, "detailEn": "Bank balance of 1 account(s)", "detailAr": "رصيد البنك في 1 حساب" },
+              { "code": "receivables", "titleEn": "Receivables", "titleAr": "المستحق على العملاء", "value": "740.00 EGP", "drillTo": "erp-finance/ageing", "hasData": true, "detailEn": "Overdue 740.00 EGP", "detailAr": "متأخر 740.00 EGP" },
+              { "code": "payables", "titleEn": "Payables", "titleAr": "المستحق للموردين", "value": "-", "drillTo": "erp-finance/ageing", "hasData": false, "detailEn": "No bill has been posted yet.", "detailAr": "لم تُرحَّل فواتير موردين بعد." },
+              { "code": "sales", "titleEn": "Sales this month", "titleAr": "مبيعات هذا الشهر", "value": "300.00 EGP", "drillTo": "erp-reporting/sales", "hasData": true, "detailEn": "Margin 222.00 EGP (74.0%)", "detailAr": "الهامش 222.00 EGP (74.0%)" },
+              { "code": "stock", "titleEn": "Stock value", "titleAr": "قيمة المخزون", "value": "1,000.00 EGP", "drillTo": "erp-inventory/stock-value", "hasData": true, "detailEn": "1 stock document(s)", "detailAr": "1 مستند مخزون" },
+              { "code": "payroll", "titleEn": "Payroll cost", "titleAr": "تكلفة الرواتب", "value": "7,125.00 EGP", "drillTo": "erp-reporting/payroll-cost", "hasData": true, "detailEn": "2027-02, 1 employee(s)", "detailAr": "2027-02، 1 موظف" },
+              { "code": "pipeline", "titleEn": "Pipeline", "titleAr": "فرص المبيعات", "value": "10,000.00 EGP", "drillTo": "erp-crm/opportunities", "hasData": true, "detailEn": "Weighted 2,500.00 EGP, 1 open deal(s)", "detailAr": "موزون 2,500.00 EGP، 1 صفقة مفتوحة" } ] }
             """,
         ["/api/erp-reporting/sales/HQ"] = """
             {

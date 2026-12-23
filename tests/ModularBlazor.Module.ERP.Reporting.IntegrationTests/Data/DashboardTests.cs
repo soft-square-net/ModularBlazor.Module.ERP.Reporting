@@ -1,0 +1,191 @@
+using System.Text.Json;
+using Ardalis.Result;
+using Microsoft.EntityFrameworkCore;
+using soft.square.net.WebApi.Contracts.Messaging;
+using soft.square.net.WebApi.Contracts.Security;
+using soft.square.net.WebApi.Data;
+using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
+using ModularBlazor.Module.ERP.Reporting.Infrastructure.Data;
+using ModularBlazor.Module.ERP.Reporting.UseCases;
+using ModularBlazor.Module.ERP.Reporting.UseCases.Companies;
+using ModularBlazor.Module.ERP.Reporting.UseCases.Dashboard;
+using ModularBlazor.Module.ERP.Reporting.UseCases.Pipeline;
+using ModularBlazor.Module.ERP.Reporting.UseCases.Sales;
+
+namespace ModularBlazor.Module.ERP.Reporting.IntegrationTests.Data;
+
+/// <summary>The owner dashboard end to end on PostgreSQL: the stock-value and opportunity handlers through the platform's envelope, then the dashboard query.</summary>
+public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<PostgreSqlDatabase>
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private sealed class Clock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2027, 6, 15, 9, 0, 0, TimeSpan.Zero);
+    }
+
+    private sealed class NoCompanies : ICompanyLookup
+    {
+        public Task<CompanyInfo?> FindAsync(string code, CancellationToken ct) => Task.FromResult<CompanyInfo?>(null);
+    }
+
+    private sealed class Access(params string[] scopes) : IAccessScopes
+    {
+        public string? UserId => "ann";
+        public Task<bool> HasPermissionAsync(string permission, CancellationToken ct = default) => Task.FromResult(scopes.Length > 0);
+        public Task<bool> HasPermissionAsync(string permission, IReadOnlyCollection<string> resourceScopes, CancellationToken ct = default) =>
+            Task.FromResult(scopes.Contains(AccessScope.Tenant) || resourceScopes.Any(scopes.Contains));
+        public Task<IReadOnlyList<string>> ScopesAsync(string permission, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>(scopes);
+        public Task<IReadOnlyCollection<string>> PermissionsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<string>>([]);
+        public Task<bool> UserHasPermissionAsync(string userId, string permission, IReadOnlyCollection<string> resourceScopes, CancellationToken ct = default) => Task.FromResult(true);
+    }
+
+    /// <summary>The dashboard service over the real repositories of a context.</summary>
+    internal static DashboardService Service(ReportingDbContext context, CompanyAccess access, TimeProvider clock) =>
+        new(access, new EfRepository<BankAccountCopy>(context), new EfRepository<LedgerBalance>(context), new EfRepository<OpenItemRow>(context), new EfRepository<SettlementRow>(context),
+            new EfRepository<SaleRow>(context), new EfRepository<DeliveryCostRow>(context), new EfRepository<StockDocumentCopy>(context), new EfRepository<PayrollCostRow>(context),
+            new EfRepository<OpportunityCopy>(context), clock);
+
+    private static DashboardService Service(ReportingDbContext context, IAccessScopes? access = null) =>
+        Service(context, new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), access ?? new Access(AccessScope.Tenant)), new Clock());
+
+    private async Task<ReportingDbContext> TenantAsync(string tenant, params (string Code, string Currency)[] companies)
+    {
+        var context = database.For(tenant);
+        foreach (var (code, currency) in companies.Length == 0 ? [("HQ", "EGP")] : companies)
+            context.Add(CompanyCopy.Create(code, "Nile Press", "دار النيل", currency, true, 1));
+        await context.SaveChangesAsync(Ct);
+        return context;
+    }
+
+    private static IntegrationEnvelope Envelope(string type, object data) =>
+        new(Guid.NewGuid(), type, "copy", "x", DateTimeOffset.UnixEpoch, "test", "erp", JsonSerializer.SerializeToElement(data, IntegrationEnvelope.JsonOptions));
+
+    private static async Task HearStock(ReportingDbContext context, string number, string kind, params decimal[] values) =>
+        await HearStock(context, number, kind, withMoves: true, values);
+
+    private static async Task HearStock(ReportingDbContext context, string number, string kind, bool withMoves, params decimal[] values)
+    {
+        // The real event carries more than the module reads; what it reads is the document's header and the moves' values.
+        var data = withMoves
+            ? (object)new { companyCode = "HQ", kind, number, date = "2027-06-01", warehouseCode = "MAIN", moves = values.Select((v, i) => new { lineNumber = i + 1, itemCode = "PAPER", value = v, quantity = 1 }).ToArray() }
+            : new { companyCode = "HQ", kind, number, date = "2027-06-01" };
+        await new StockPostedHandler(new EfRepository<StockDocumentCopy>(context)).HandleAsync(Envelope(ReportingEvents.StockPosted, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    private static async Task HearOpportunity(ReportingDbContext context, Guid key, string stage, decimal amount, decimal weighted, int version, string currency = "EGP", string company = "HQ")
+    {
+        var data = new OpportunityChanged(key, company, currency, amount, weighted, stage, version);
+        await new OpportunityChangedHandler(new EfRepository<OpportunityCopy>(context)).HandleAsync(Envelope(ReportingEvents.OpportunityChanged, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task ADocumentsValueIsTheSumOfItsSignedMovesAndAReversalTakesItBack()
+    {
+        await using var context = await TenantAsync("dash-stock1");
+
+        await HearStock(context, "REC-1", "Receipt", 600m, 400m);
+        await HearStock(context, "REV-1", "Receipt", -1000m); // the reversal of REC-1 carries the opposite signs
+        await HearStock(context, "TRF-1", "Transfer", -250m, 250m); // a transfer is worth nothing net
+
+        await using var read = database.For("dash-stock1");
+        (await read.StockDocuments.OrderBy(d => d.Number).Select(d => new { d.Number, d.Value, d.ValueKnown }).ToListAsync(Ct))
+            .Select(d => (d.Number, d.Value, d.ValueKnown)).ShouldBe([("REC-1", 1000m, true), ("REV-1", -1000m, true), ("TRF-1", 0m, true)]);
+        var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Stock);
+        (tile.HasData, tile.Value).ShouldBe((true, "0.00 EGP"));
+    }
+
+    [Fact]
+    public async Task ADocumentHeldBeforeTheValueWasKeptIsFilledByARepeatOfItsEventAndANewValueNeverChangesAKnownOne()
+    {
+        await using var context = await TenantAsync("dash-stock2");
+        context.Add(StockDocumentCopy.Create("HQ", "OLD-1", "Receipt", new DateOnly(2027, 5, 1))); // as a row from before the migration
+        await context.SaveChangesAsync(Ct);
+
+        await HearStock(context, "OLD-1", "Receipt", withMoves: false); // an event without moves cannot fill it
+        (await context.StockDocuments.SingleAsync(Ct)).ValueKnown.ShouldBeFalse();
+        await HearStock(context, "OLD-1", "Receipt", 300m);
+        await HearStock(context, "OLD-1", "Receipt", 999m); // a repeat of a known document
+
+        await using var read = database.For("dash-stock2");
+        var document = await read.StockDocuments.SingleAsync(Ct);
+        (document.Value, document.ValueKnown, document.Date).ShouldBe((300m, true, new DateOnly(2027, 5, 1))); // the date is not rewritten either
+    }
+
+    [Fact]
+    public async Task AnOpportunityTakesOnlyANewerVersionWhateverTheArrivalOrder()
+    {
+        await using var context = await TenantAsync("dash-opp1");
+        var key = Guid.NewGuid();
+
+        await HearOpportunity(context, key, "open", 1000m, 250m, 2);
+        await HearOpportunity(context, key, "open", 5m, 5m, 1); // older, arrives late
+        await HearOpportunity(context, key, "open", 5m, 5m, 2); // a repeat
+        (await context.Opportunities.SingleAsync(Ct)).Amount.ShouldBe(1000m);
+        await HearOpportunity(context, key, "won", 1200m, 1200m, 3);
+
+        await using var read = database.For("dash-opp1");
+        var copy = await read.Opportunities.SingleAsync(Ct);
+        (copy.CompanyCode, copy.StageKind, copy.Amount, copy.Weighted, copy.SourceVersion, copy.IsOpen).ShouldBe(("HQ", "won", 1200m, 1200m, 3, false));
+    }
+
+    [Fact]
+    public async Task TheDashboardShowsAllSevenFiguresFromTheCopies()
+    {
+        await using var context = await TenantAsync("dash-all");
+        context.Add(BankAccountCopy.Create("HQ", "B1", "Bank", "بنك", "1102", true, 1));
+        context.Add(LedgerBalance.Create("HQ", "1102", 10400m, 0m));
+        context.Add(OpenItemRow.Create("HQ", "invoice", "INV-1", "C1", "Delta", "دلتا", new DateOnly(2027, 6, 1), 1140m, "EGP", null));
+        context.Add(OpenItemRow.Create("HQ", "bill", "BILL-1", "S1", "Supplier", "مورد", new DateOnly(2027, 6, 30), 912m, "EGP", null));
+        context.Add(SettlementRow.Create("HQ", "RCT-1", OpenSides.Sales, "INV-1", 400m));
+        context.Add(SaleRow.Create("HQ", "invoice", "INV-1", 1, new DateOnly(2027, 6, 2), "C1", "Delta", "دلتا", "EGP", "PAPER", 3, 300m));
+        context.Add(SaleRow.Create("HQ", "invoice", "INV-0", 1, new DateOnly(2027, 5, 20), "C1", "Delta", "دلتا", "EGP", "PAPER", 9, 900m)); // last month: not in this month's figure
+        context.Add(PayrollCostRow.Create("HQ", 2027, 5, "", null, "EGP", 1, 6000m, 1125m, 660m, 1009.67m, 0m, 4330.33m, 1));
+        await context.SaveChangesAsync(Ct);
+        await HearStock(context, "REC-1", "Receipt", 1000m);
+        await HearOpportunity(context, Guid.NewGuid(), "open", 10000m, 2500m, 1);
+        await HearOpportunity(context, Guid.NewGuid(), "won", 7000m, 7000m, 1);
+
+        var dashboard = (await Service(context).BuildAsync("hq", Ct)).Value;
+
+        dashboard.Tiles.Select(t => (t.Code, t.HasData, t.Value)).ShouldBe(
+        [
+            ("cash", true, "10,400.00 EGP"), ("receivables", true, "740.00 EGP"), ("payables", true, "912.00 EGP"), ("sales", true, "300.00 EGP"), ("stock", true, "1,000.00 EGP"),
+            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP")
+        ]);
+        dashboard.Tiles.Single(t => t.Code == "receivables").DetailEn.ShouldBe("Overdue 740.00 EGP");
+        dashboard.Tiles.Single(t => t.Code == "pipeline").DetailEn.ShouldBe("Weighted 2,500.00 EGP, 1 open deal(s)");
+        dashboard.GeneratedAt.ShouldBe(new DateTimeOffset(2027, 6, 15, 9, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public async Task AnotherCompanysRowsAreNotInTheFigures()
+    {
+        await using var context = await TenantAsync("dash-two", ("HQ", "EGP"), ("BR", "EGP"));
+        await HearStock(context, "REC-1", "Receipt", 1000m);
+        await HearOpportunity(context, Guid.NewGuid(), "open", 10000m, 2500m, 1, company: "BR");
+
+        var dashboard = (await Service(context).BuildAsync("BR", Ct)).Value;
+
+        dashboard.Tiles.Single(t => t.Code == "stock").HasData.ShouldBeFalse();
+        dashboard.Tiles.Single(t => t.Code == "pipeline").Value.ShouldBe("10,000.00 EGP");
+    }
+
+    [Fact]
+    public async Task AUserWithAGrantForOneCompanyOnlyIsRefusedTheOtherAndAnUnknownCompanyIsNotFound()
+    {
+        await using var context = await TenantAsync("dash-access", ("HQ", "EGP"), ("BR", "EGP"));
+        var access = new Access("company:HQ");
+
+        (await Service(context, access).BuildAsync("HQ", Ct)).IsSuccess.ShouldBeTrue();
+        (await Service(context, access).BuildAsync("BR", Ct)).Status.ShouldBe(ResultStatus.Forbidden);
+        (await Service(context, new Access()).BuildAsync("HQ", Ct)).Status.ShouldBe(ResultStatus.Forbidden);
+        (await Service(context).BuildAsync("NOPE", Ct)).Status.ShouldBe(ResultStatus.NotFound);
+    }
+}

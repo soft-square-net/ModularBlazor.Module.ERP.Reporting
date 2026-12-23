@@ -19,4 +19,10 @@
 .rp-totals dd { margin: 0; }
 .rp-links { display: flex; flex-wrap: wrap; gap: 12px; }
 .rp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.rp-tile { display: block; text-decoration: none; color: inherit; margin-block-end: 0; }
+.rp-tile:hover, .rp-tile:focus-visible { outline: 2px solid var(--mud-palette-primary); }
+.rp-tile h3 { margin: 0; }
+.rp-tile p { margin-block: 4px 0; margin-inline: 0; }
+.rp-tile-value { unicode-bidi: plaintext; text-align: start; }
+.rp-tile-empty .rp-tile-value { color: var(--mud-palette-text-secondary); }
 .rp-warn { color: var(--mud-palette-error); font-weight: 600; }

@@ -1,24 +1,185 @@
+using System.Globalization;
+using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
+using ModularBlazor.Module.ERP.Reporting.UseCases.Cash;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Companies;
+using ModularBlazor.Module.ERP.Reporting.UseCases.Sales;
 
 namespace ModularBlazor.Module.ERP.Reporting.UseCases.Dashboard;
 
-/// <summary>One figure on the dashboard. There are none in R0; R4 adds cash, receivables, payables, sales, stock, payroll and pipeline.</summary>
-public sealed record DashboardTileDto(string Code, string TitleEn, string TitleAr, string Value, string? DrillTo);
+/// <summary>
+/// One figure on the dashboard. <c>Value</c> is the figure with the company's currency (or "-" when <c>HasData</c> is false: the source module has not sent anything yet,
+/// which is not the same as zero). <c>DetailEn</c> and <c>DetailAr</c> are one line under it. <c>DrillTo</c> is the screen that shows the figure's documents, relative to the site root.
+/// </summary>
+public sealed record DashboardTileDto(string Code, string TitleEn, string TitleAr, string Value, string? DrillTo, bool HasData, string? DetailEn, string? DetailAr);
 
-/// <summary>The owner dashboard of a company, in the company's currency. <c>Tiles</c> is empty until R4.</summary>
+/// <summary>The owner dashboard of a company, in the company's currency: seven tiles, in the order of <see cref="DashboardTiles.Codes"/>.</summary>
 public sealed record DashboardDto(string CompanyCode, string NameEn, string NameAr, string BaseCurrency, DateTimeOffset GeneratedAt, IReadOnlyList<DashboardTileDto> Tiles);
+
+/// <summary>What the tiles are made from: the module's own rows of one company.</summary>
+public sealed record DashboardInputs(
+    IReadOnlyList<BankAccountCopy> Banks, IReadOnlyList<LedgerBalance> Balances, IReadOnlyList<OpenItemRow> Items, IReadOnlyList<SettlementRow> Settlements,
+    bool AnySales, IReadOnlyList<SaleRow> MonthSales, IReadOnlyList<DeliveryCostRow> Costs, IReadOnlyList<StockDocumentCopy> StockDocuments,
+    IReadOnlyList<PayrollCostRow> PayrollRows, IReadOnlyList<OpportunityCopy> Opportunities);
+
+/// <summary>The seven tiles from the module's own rows. Pure, so it is tested without a database. Money is shown to two decimals in the company's currency.</summary>
+public static class DashboardTiles
+{
+    public const string Cash = "cash";
+    public const string Receivables = "receivables";
+    public const string Payables = "payables";
+    public const string Sales = "sales";
+    public const string Stock = "stock";
+    public const string Payroll = "payroll";
+    public const string Pipeline = "pipeline";
+
+    public static IReadOnlyList<string> Codes { get; } = [Cash, Receivables, Payables, Sales, Stock, Payroll, Pipeline];
+
+    public const string NoValue = "-";
+
+    public static string Money(decimal value, string currency)
+    {
+        var rounded = Math.Round(value, 2, MidpointRounding.AwayFromZero);
+        return $"{(rounded == 0m ? 0m : rounded).ToString("N2", CultureInfo.InvariantCulture)} {currency}";
+    }
+
+    private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+    public static IReadOnlyList<DashboardTileDto> Build(string company, string currency, DateTimeOffset now, DashboardInputs i)
+    {
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var (flows, otherDocs) = CashFlowForecast.OpenFlows(i.Items, i.Settlements, currency);
+        return
+        [
+            CashTile(currency, i), OpenTile(true, currency, today, flows, otherDocs, i), OpenTile(false, currency, today, flows, otherDocs, i), SalesTile(company, currency, now, today, i),
+            StockTile(currency, i), PayrollTile(currency, i), PipelineTile(currency, i)
+        ];
+    }
+
+    private static DashboardTileDto None(string code, string en, string ar, string? drill, string detailEn, string detailAr) =>
+        new(code, en, ar, NoValue, drill, false, detailEn, detailAr);
+
+    private static DashboardTileDto CashTile(string currency, DashboardInputs i)
+    {
+        var (balance, accounts) = CashFlowForecast.OpeningBalance(i.Banks, i.Balances);
+        if (accounts == 0) return None(Cash, "Cash", "النقدية", "erp-reporting/cash-flow", "No bank account is known yet.", "لا يوجد حساب بنكي معروف بعد.");
+        return new(Cash, "Cash", "النقدية", Money(balance, currency), "erp-reporting/cash-flow", true,
+            $"Bank balance of {Count(accounts)} account(s)", $"رصيد البنك في {Count(accounts)} حساب");
+    }
+
+    private static DashboardTileDto OpenTile(bool receivable, string currency, DateOnly today, List<CashFlowForecast.Flow> allFlows, int otherDocs, DashboardInputs i)
+    {
+        var (code, en, ar) = receivable ? (Receivables, "Receivables", "المستحق على العملاء") : (Payables, "Payables", "المستحق للموردين");
+        var side = receivable ? OpenSides.Sales : OpenSides.Purchase;
+        const string drill = "erp-finance/ageing";
+        if (!i.Items.Any(r => r.Side == side))
+            return None(code, en, ar, drill, receivable ? "No invoice has been posted yet." : "No bill has been posted yet.", receivable ? "لم تُرحَّل فواتير بعد." : "لم تُرحَّل فواتير موردين بعد.");
+
+        var flows = allFlows.Where(f => f.Receipt == receivable).ToList();
+        var total = flows.Sum(f => f.Amount);
+        var overdue = flows.Where(f => f.Due < today).Sum(f => f.Amount);
+        var detailEn = $"Overdue {Money(overdue, currency)}";
+        var detailAr = $"متأخر {Money(overdue, currency)}";
+        if (otherDocs > 0)
+        {
+            detailEn += $"; {Count(otherDocs)} document(s) in other currencies left out";
+            detailAr += $"؛ {Count(otherDocs)} مستند بعملات أخرى مستبعد";
+        }
+        return new(code, en, ar, Money(total, currency), drill, true, detailEn, detailAr);
+    }
+
+    private static DashboardTileDto SalesTile(string company, string currency, DateTimeOffset now, DateOnly today, DashboardInputs i)
+    {
+        const string drill = "erp-reporting/sales";
+        if (!i.AnySales) return None(Sales, "Sales this month", "مبيعات هذا الشهر", drill, "No invoice has been posted yet.", "لم تُرحَّل فواتير بعد.");
+        var from = new DateOnly(today.Year, today.Month, 1);
+        var dates = i.StockDocuments.ToDictionary(d => d.Number, d => d.Date);
+        var report = SalesReport.Build(company, currency, from, today, SalesGroups.Month, i.MonthSales, i.Costs, dates, new Dictionary<string, string>(), new Dictionary<string, (string, string)>(), now);
+        var t = report.Totals;
+        var percent = t.MarginPercent is { } p ? $" ({p.ToString("0.0", CultureInfo.InvariantCulture)}%)" : "";
+        return new(Sales, "Sales this month", "مبيعات هذا الشهر", Money(t.Revenue, currency), drill, true,
+            $"Margin {Money(t.Margin, currency)}{percent}", $"الهامش {Money(t.Margin, currency)}{percent}");
+    }
+
+    private static DashboardTileDto StockTile(string currency, DashboardInputs i)
+    {
+        const string drill = "erp-inventory/stock-value";
+        var known = i.StockDocuments.Where(d => d.ValueKnown).ToList();
+        if (known.Count == 0) return None(Stock, "Stock value", "قيمة المخزون", drill, "No stock document with a value has arrived yet.", "لم تصل بعد مستندات مخزون بقيمها.");
+        var unknown = i.StockDocuments.Count - known.Count;
+        var detailEn = $"{Count(known.Count)} stock document(s)";
+        var detailAr = $"{Count(known.Count)} مستند مخزون";
+        if (unknown > 0)
+        {
+            detailEn += $"; {Count(unknown)} without a value yet";
+            detailAr += $"؛ {Count(unknown)} بلا قيمة بعد";
+        }
+        return new(Stock, "Stock value", "قيمة المخزون", Money(known.Sum(d => d.Value), currency), drill, true, detailEn, detailAr);
+    }
+
+    private static DashboardTileDto PayrollTile(string currency, DashboardInputs i)
+    {
+        const string drill = "erp-reporting/payroll-cost";
+        var months = i.PayrollRows.Where(r => string.Equals(r.Currency, currency, StringComparison.OrdinalIgnoreCase)).GroupBy(r => r.Year * 12 + r.Month)
+            .Where(g => g.Sum(r => r.Headcount) > 0).OrderBy(g => g.Key).ToList();
+        if (months.Count == 0) return None(Payroll, "Payroll cost", "تكلفة الرواتب", drill, "No posted payroll run has arrived yet.", "لم يصل بعد مسير رواتب مرحَّل.");
+        var latest = months[^1];
+        var first = latest.First();
+        var month = $"{first.Year:0000}-{first.Month:00}";
+        var heads = latest.Sum(r => r.Headcount);
+        return new(Payroll, "Payroll cost", "تكلفة الرواتب", Money(latest.Sum(r => r.TotalCost), currency), drill, true,
+            $"{month}, {Count(heads)} employee(s)", $"{month}، {Count(heads)} موظف");
+    }
+
+    private static DashboardTileDto PipelineTile(string currency, DashboardInputs i)
+    {
+        const string drill = "erp-crm/opportunities";
+        if (i.Opportunities.Count == 0) return None(Pipeline, "Pipeline", "فرص المبيعات", drill, "No opportunity has arrived from CRM yet.", "لم تصل فرص من إدارة العملاء بعد.");
+        var open = i.Opportunities.Where(o => o.IsOpen).ToList();
+        var mine = open.Where(o => string.Equals(o.Currency, currency, StringComparison.OrdinalIgnoreCase)).ToList();
+        var other = open.Count - mine.Count;
+        var detailEn = $"Weighted {Money(mine.Sum(o => o.Weighted), currency)}, {Count(mine.Count)} open deal(s)";
+        var detailAr = $"موزون {Money(mine.Sum(o => o.Weighted), currency)}، {Count(mine.Count)} صفقة مفتوحة";
+        if (other > 0)
+        {
+            detailEn += $"; {Count(other)} in other currencies left out";
+            detailAr += $"؛ {Count(other)} بعملات أخرى مستبعدة";
+        }
+        return new(Pipeline, "Pipeline", "فرص المبيعات", Money(mine.Sum(o => o.Amount), currency), drill, true, detailEn, detailAr);
+    }
+}
 
 public sealed record GetDashboardQuery(string Company) : IQuery<Result<DashboardDto>>;
 
-public sealed class GetDashboardHandler(CompanyAccess companies, TimeProvider clock) : IQueryHandler<GetDashboardQuery, Result<DashboardDto>>
+/// <summary>Reads the company's rows and builds the dashboard. The caller needs <c>erp-reporting.read</c> for the company; every tile is then shown.</summary>
+public sealed class DashboardService(
+    CompanyAccess companies, IReadRepository<BankAccountCopy> banks, IReadRepository<LedgerBalance> balances, IReadRepository<OpenItemRow> items, IReadRepository<SettlementRow> settlements,
+    IReadRepository<SaleRow> sales, IReadRepository<DeliveryCostRow> costs, IReadRepository<StockDocumentCopy> stockDocuments, IReadRepository<PayrollCostRow> payroll,
+    IReadRepository<OpportunityCopy> opportunities, TimeProvider clock)
 {
-    public async ValueTask<Result<DashboardDto>> Handle(GetDashboardQuery query, CancellationToken ct)
+    public async Task<Result<DashboardDto>> BuildAsync(string company, CancellationToken ct)
     {
         // The company exists (the copy, else MasterData as the caller) and the caller holds erp-reporting.read for it.
-        var company = await companies.RequireAsync(query.Company, ReportingPermissions.Read, ct);
-        if (!company.IsSuccess) return company.As<CompanyCopy, DashboardDto>();
-        var c = company.Value;
-        return new DashboardDto(c.Code, c.NameEn, c.NameAr, c.BaseCurrency, clock.GetUtcNow(), []);
+        var found = await companies.RequireAsync(company, ReportingPermissions.Read, ct);
+        if (!found.IsSuccess) return found.As<CompanyCopy, DashboardDto>();
+        var c = found.Value;
+        var now = clock.GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+
+        var inputs = new DashboardInputs(
+            await banks.ListAsync(new BankAccountCopiesOfCompanySpec(c.Code), ct), await balances.ListAsync(new LedgerBalancesOfCompanySpec(c.Code), ct),
+            await items.ListAsync(new OpenItemsOfCompanySpec(c.Code), ct), await settlements.ListAsync(new SettlementsOfCompanySpec(c.Code), ct),
+            await sales.AnyAsync(new SaleRowsOfCompanySpec(c.Code), ct), await sales.ListAsync(new SaleRowsInPeriodSpec(c.Code, new DateOnly(today.Year, today.Month, 1), today), ct),
+            await costs.ListAsync(new DeliveryCostRowsOfCompanySpec(c.Code), ct), await stockDocuments.ListAsync(new StockDocumentValuesOfCompanySpec(c.Code), ct),
+            await payroll.ListAsync(new PayrollCostRowsOfCompanyAllSpec(c.Code), ct), await opportunities.ListAsync(new OpportunitiesOfCompanySpec(c.Code), ct));
+        return new DashboardDto(c.Code, c.NameEn, c.NameAr, c.BaseCurrency, now, DashboardTiles.Build(c.Code, c.BaseCurrency, now, inputs));
     }
+}
+
+public sealed class GetDashboardHandler(DashboardService dashboard) : IQueryHandler<GetDashboardQuery, Result<DashboardDto>>
+{
+    public async ValueTask<Result<DashboardDto>> Handle(GetDashboardQuery query, CancellationToken ct) => await dashboard.BuildAsync(query.Company, ct);
 }

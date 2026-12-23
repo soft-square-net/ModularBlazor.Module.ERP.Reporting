@@ -445,6 +445,58 @@ namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data.Migrations.Post
                     b.ToTable("payroll_cost_rows", "erp_reporting");
                 });
 
+            modelBuilder.Entity("ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate.OpportunityCopy", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<string>("CompanyCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid>("Key")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SourceVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StageKind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<decimal>("Weighted")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "CompanyCode", "Key")
+                        .IsUnique();
+
+                    b.ToTable("opportunities", "erp_reporting");
+                });
+
             modelBuilder.Entity("ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate.DeliveryCostRow", b =>
                 {
                     b.Property<int>("Id")
@@ -691,6 +743,13 @@ namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data.Migrations.Post
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<bool>("ValueKnown")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 

@@ -97,7 +97,11 @@ public sealed class OrderCustomerCopy : AggregateRoot<int>, ITenantOwned
     }
 }
 
-/// <summary>The date of a stock document (from <c>erp-inventory.stock-posted.v1</c>), to give a delivery's cost its day. Not the moves: only number, date and kind.</summary>
+/// <summary>
+/// The date of a stock document (from <c>erp-inventory.stock-posted.v1</c>), to give a delivery's cost its day, and the document's value (R4: the sum of its moves' values,
+/// signed, so a reversal takes back what it reverses and a transfer is worth nothing net). Not the moves themselves. <c>ValueKnown</c> is false for a document held before the
+/// value was kept, or whose event carried no moves; a repeat of the event fills it once, and a known value is never changed.
+/// </summary>
 public sealed class StockDocumentCopy : AggregateRoot<int>, ITenantOwned
 {
     private StockDocumentCopy() { } // EF Core
@@ -107,9 +111,23 @@ public sealed class StockDocumentCopy : AggregateRoot<int>, ITenantOwned
     public string Number { get; private set; } = "";
     public string Kind { get; private set; } = "";
     public DateOnly Date { get; private set; }
+    public decimal Value { get; private set; }
+    public bool ValueKnown { get; private set; }
 
-    public static StockDocumentCopy Create(string companyCode, string number, string kind, DateOnly date) =>
-        new() { CompanyCode = Rules.Code(companyCode), Number = (number ?? "").Trim(), Kind = Rules.Text(kind, Rules.CodeMaxLength) ?? "", Date = date };
+    public static StockDocumentCopy Create(string companyCode, string number, string kind, DateOnly date, decimal? value = null) =>
+        new()
+        {
+            CompanyCode = Rules.Code(companyCode), Number = (number ?? "").Trim(), Kind = Rules.Text(kind, Rules.CodeMaxLength) ?? "", Date = date,
+            Value = value ?? 0m, ValueKnown = value is not null
+        };
+
+    /// <returns>False when the value is already known (it is never changed).</returns>
+    public bool TakeValue(decimal value)
+    {
+        if (ValueKnown) return false;
+        (Value, ValueKnown) = (value, true);
+        return true;
+    }
 }
 
 /// <summary>An item's names (from <c>erp-masterdata.item-changed.v1</c>), to show them beside the code. Takes only a newer version.</summary>
@@ -136,6 +154,11 @@ public sealed class ItemCopy : AggregateRoot<int>, ITenantOwned
 public sealed class SaleRowsOfDocumentSpec : Specification<SaleRow>
 {
     public SaleRowsOfDocumentSpec(string company, string kind, string number) => Query.Where(r => r.CompanyCode == company && r.Kind == kind && r.Number == number);
+}
+
+public sealed class SaleRowsOfCompanySpec : Specification<SaleRow>
+{
+    public SaleRowsOfCompanySpec(string company) => Query.Where(r => r.CompanyCode == company);
 }
 
 public sealed class SaleRowsInPeriodSpec : Specification<SaleRow>
@@ -171,6 +194,12 @@ public sealed class StockDocumentByNumberSpec : SingleResultSpecification<StockD
 public sealed class StockDocumentsOfCompanySpec : Specification<StockDocumentCopy>
 {
     public StockDocumentsOfCompanySpec(string company) => Query.Where(d => d.CompanyCode == company);
+}
+
+/// <summary>Only what the stock value needs: the value and whether it is known, of each document of the company.</summary>
+public sealed class StockDocumentValuesOfCompanySpec : Specification<StockDocumentCopy>
+{
+    public StockDocumentValuesOfCompanySpec(string company) => Query.Where(d => d.CompanyCode == company).AsNoTracking();
 }
 
 public sealed class ItemCopyByCodeSpec : SingleResultSpecification<ItemCopy>

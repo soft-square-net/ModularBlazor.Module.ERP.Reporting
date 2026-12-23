@@ -59,6 +59,12 @@ public sealed class PayrollCostRowsOfMonthSpec : Specification<PayrollCostRow>
     public PayrollCostRowsOfMonthSpec(string company, int year, int month) => Query.Where(r => r.CompanyCode == company && r.Year == year && r.Month == month);
 }
 
+/// <summary>Every row of the company (the dashboard looks for the latest month with a run).</summary>
+public sealed class PayrollCostRowsOfCompanyAllSpec : Specification<PayrollCostRow>
+{
+    public PayrollCostRowsOfCompanyAllSpec(string company) => Query.Where(r => r.CompanyCode == company).AsNoTracking();
+}
+
 /// <summary>Rows of months that overlap the period (the first month of the range to the last), as (year * 12 + month) so the range is one comparison.</summary>
 public sealed class PayrollCostRowsOfCompanySpec : Specification<PayrollCostRow>
 {

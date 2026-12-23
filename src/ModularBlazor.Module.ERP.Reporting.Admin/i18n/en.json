@@ -11,7 +11,6 @@
   "someone changed it meanwhile. Reload and try again.": "someone changed it meanwhile. Reload and try again.",
   "The gateway is not reachable ({0}).": "The gateway is not reachable ({0}).",
   "No dashboard figures yet": "No dashboard figures yet",
-  "The dashboard figures arrive in a later slice. The reports that exist are listed below.": "The dashboard figures arrive in a later slice. The reports that exist are listed below.",
   "Reports": "Reports",
   "Sales by customer and item": "Sales by customer and item",
   "Sales by customer": "Sales by customer",
@@ -73,5 +72,7 @@
   "No payroll was posted in this period.": "No payroll was posted in this period.",
   "Headcount is that of {0}, the latest month in the period.": "Headcount is that of {0}, the latest month in the period.",
   "{0} months of runs in other currencies are left out.": "{0} months of runs in other currencies are left out.",
-  "These are totals per department. A department of one person shows that person's pay.": "These are totals per department. A department of one person shows that person's pay."
+  "These are totals per department. A department of one person shows that person's pay.": "These are totals per department. A department of one person shows that person's pay.",
+  "No data yet": "No data yet",
+  "Each figure opens the screen of the module it comes from; that screen needs your permission there.": "Each figure opens the screen of the module it comes from; that screen needs your permission there."
 }

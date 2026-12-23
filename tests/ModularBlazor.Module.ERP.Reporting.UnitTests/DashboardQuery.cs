@@ -1,4 +1,8 @@
 using Ardalis.Specification;
+using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.UseCases;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Companies;
@@ -22,16 +26,29 @@ public sealed class DashboardQuery
         lookup.FindAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(atMasterData);
         var access = Substitute.For<IAccessScopes>();
         access.HasPermissionAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>()).Returns(allowed);
-        return new GetDashboardHandler(new CompanyAccess(new CompanyDirectory(copies, lookup), access), new Clock());
+        return new GetDashboardHandler(new DashboardService(
+            new CompanyAccess(new CompanyDirectory(copies, lookup), access), Empty<BankAccountCopy>(), Empty<LedgerBalance>(), Empty<OpenItemRow>(), Empty<SettlementRow>(), Empty<SaleRow>(),
+            Empty<DeliveryCostRow>(), Empty<StockDocumentCopy>(), Empty<PayrollCostRow>(), Empty<OpportunityCopy>(), new Clock()));
+    }
+
+    /// <summary>A repository with nothing in it (reads return an empty list, "any" is false).</summary>
+    private static IReadRepository<T> Empty<T>() where T : class, IAggregateRoot
+    {
+        var repository = Substitute.For<IReadRepository<T>>();
+        repository.ListAsync(Arg.Any<ISpecification<T>>(), Arg.Any<CancellationToken>()).Returns(new List<T>());
+        repository.AnyAsync(Arg.Any<ISpecification<T>>(), Arg.Any<CancellationToken>()).Returns(false);
+        return repository;
     }
 
     [Fact]
-    public async Task AKnownCompanyGivesItsHeaderAndNoTiles()
+    public async Task AKnownCompanyGivesItsHeaderAndSevenTilesThatSayNoDataYet()
     {
         var result = await Handler(CompanyCopy.Create("HQ", "Nile Press", "دار النيل", "EGP", true, 1)).Handle(new GetDashboardQuery("hq"), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        (result.Value.CompanyCode, result.Value.NameEn, result.Value.BaseCurrency, result.Value.Tiles.Count).ShouldBe(("HQ", "Nile Press", "EGP", 0));
+        (result.Value.CompanyCode, result.Value.NameEn, result.Value.BaseCurrency).ShouldBe(("HQ", "Nile Press", "EGP"));
+        result.Value.Tiles.Select(t => t.Code).ShouldBe(DashboardTiles.Codes);
+        result.Value.Tiles.ShouldAllBe(t => !t.HasData && t.Value == DashboardTiles.NoValue && t.DrillTo != null);
         result.Value.GeneratedAt.ShouldBe(new DateTimeOffset(2027, 3, 15, 9, 0, 0, TimeSpan.Zero));
     }
 

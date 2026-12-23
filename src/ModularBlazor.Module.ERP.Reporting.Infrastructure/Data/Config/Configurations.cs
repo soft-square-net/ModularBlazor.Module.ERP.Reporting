@@ -4,6 +4,7 @@ using ModularBlazor.Module.ERP.Reporting.Core;
 using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
 
 namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data.Config;
@@ -79,6 +80,7 @@ public sealed class StockDocumentCopyConfiguration : IEntityTypeConfiguration<St
         document.Property(d => d.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
         document.Property(d => d.Number).HasMaxLength(Rules.NumberMaxLength);
         document.Property(d => d.Kind).HasMaxLength(Rules.CodeMaxLength);
+        document.Property(d => d.Value).HasPrecision(19, 4);
         document.HasIndex(d => new { d.TenantId, d.CompanyCode, d.Number }).IsUnique();
     }
 }
@@ -179,6 +181,21 @@ public sealed class PayrollRunCopyConfiguration : IEntityTypeConfiguration<Payro
         run.Property(r => r.Currency).HasMaxLength(3);
         run.Property(r => r.NetPay).HasPrecision(19, 4);
         run.HasIndex(r => new { r.TenantId, r.CompanyCode, r.DocumentId }).IsUnique();
+    }
+}
+
+public sealed class OpportunityCopyConfiguration : IEntityTypeConfiguration<OpportunityCopy>
+{
+    public void Configure(EntityTypeBuilder<OpportunityCopy> opportunity)
+    {
+        opportunity.ToTable("opportunities");
+        opportunity.Property(o => o.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        opportunity.Property(o => o.StageKind).HasMaxLength(10);
+        opportunity.Property(o => o.Currency).HasMaxLength(3);
+        opportunity.Property(o => o.Amount).HasPrecision(19, 4);
+        opportunity.Property(o => o.Weighted).HasPrecision(19, 4);
+        opportunity.Ignore(o => o.IsOpen);
+        opportunity.HasIndex(o => new { o.TenantId, o.CompanyCode, o.Key }).IsUnique();
     }
 }
 

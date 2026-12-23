@@ -1087,6 +1087,15 @@ namespace ModularBlazor.Module.ERP.Reporting.Client
         [System.Text.Json.Serialization.JsonPropertyName("drillTo")]
         public string? DrillTo { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("hasData")]
+        public bool HasData { get; set; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("detailEn")]
+        public string? DetailEn { get; set; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("detailAr")]
+        public string? DetailAr { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]

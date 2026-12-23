@@ -2,7 +2,7 @@
 
 Reports across the other ERP modules, for the ModularBlazor ERP. See `erp-architecture-plan.md`, phase 8 (slices R0 to R5).
 
-**Status: R3 done.** R0 gave the module, its company copy, the permissions and an empty dashboard. R1 adds the first report, **sales by customer, item and month** (revenue, quantity, cost of goods sold, margin), with an Excel file and a page. R2 adds the **13-week cash flow forecast** (opening bank balance, open invoices and bills by due date, payroll), with an Excel file and a page. R3 adds **payroll cost by department and month** (gross, employer insurance, total cost, employee insurance, tax, deductions, net, headcount), from Payroll's new event, with an Excel file and a page. The dashboard tiles (R4) are not built.
+**Status: R4 done (module version 0.5.0).** R0 gave the module, its company copy, the permissions and an empty dashboard. R1 adds the first report, **sales by customer, item and month** (revenue, quantity, cost of goods sold, margin), with an Excel file and a page. R2 adds the **13-week cash flow forecast** (opening bank balance, open invoices and bills by due date, payroll), with an Excel file and a page. R3 adds **payroll cost by department and month** (gross, employer insurance, total cost, employee insurance, tax, deductions, net, headcount), from Payroll's new event, with an Excel file and a page. R4 fills the **owner dashboard** with seven figure cards (cash, receivables, payables, sales this month, stock value, payroll cost, pipeline), each a link to the screen it comes from.
 
 ## What it is
 
@@ -19,7 +19,7 @@ Reports across the other ERP modules, for the ModularBlazor ERP. See `erp-archit
 | R1 **Done** | Sales by customer, item and month: revenue, quantity, cost of goods sold, margin; table, Excel. (Drill from customer to documents is **not** in R1.) | Finance's posted sales events; Inventory's stock events for cost of goods sold |
 | R2 **Done** | Cash flow forecast by week for 13 weeks; table, Excel. Needs Finance 2026-12-23 or later (it publishes `bank-account-changed`) | Finance's sales, purchase and treasury events and bank balances; Payroll's run date and net |
 | R3 **Done** | Payroll cost by department and month; table, Excel. Needs Payroll 2026-12-23 or later (it publishes `run-posted`) | a new Payroll event `erp-payroll.run-posted.v1` with totals per department (never a person's pay); HR's employee copy |
-| R4 | Owner dashboard: cash, receivables and payables due, sales this month, stock value, payroll cost, pipeline, with drill-down | R1 to R3, Finance ageing, Inventory stock value, CRM opportunities |
+| R4 **Done** | Owner dashboard: cash, receivables and payables due, sales this month, stock value, payroll cost, pipeline, with drill-down | R1 to R3, Finance ageing, Inventory stock value, CRM opportunities |
 | R5 | Run in the Suite; every figure compared with the module's own screen; rebuild by replay | all |
 
 ## Layout
@@ -44,7 +44,8 @@ Module id and route `erp-reporting`; settings section `Reporting` (`ApiBaseUrl`,
 | `erp-masterdata.item-changed.v1` | `items`: an item's names beside its code (only a newer version replaces them) |
 | `erp-finance.sales-posted.v1` | `sale_rows`: one row per (company, kind, number, line) of a posted invoice or credit note. A credit note is stored **negative**. The same document twice is recorded once. A line with no item has no item code (shown as "No item"); a document with no lines is one row with the document's net and no item. The currency is kept |
 | `erp-inventory.order-delivery.v1` | `delivery_cost_rows`: one row per (company, stock document number, line) with the order number, item, quantity and unit cost. A reversal has negative quantities, so its cost is negative. A document already held is ignored |
-| `erp-inventory.stock-posted.v1` | `stock_documents`: only number, kind and **date** of a stock document (not the moves); recorded once |
+| `erp-inventory.stock-posted.v1` | `stock_documents`: number, kind and **date** of a stock document, recorded once, and (R4) its **value**: the sum of its moves' signed values in the company's currency (a reversal carries the opposite signs, a transfer nets to zero). A document held before the value was kept has `ValueKnown = false`; a repeat of its event fills the value **once** and a known value is never changed. An event without moves leaves it unknown |
+| `erp-crm.opportunity-changed.v1` (R4) | `opportunities`: per (company, key) the stage kind (`open`, `won`, `lost`), amount, weighted amount and currency; no title, customer or owner. Only a newer version replaces it, whatever the arrival order. An unknown stage kind counts as closed |
 | `erp-sales.order-changed.v1` | `order_customers`: order number to customer code (the event carries no customer names); only a newer version replaces it |
 
 R2 adds these (each handler is separate, so `erp-finance.sales-posted.v1` is read by two handlers, one for the sales report and one for the forecast):
@@ -95,13 +96,32 @@ Sales documents in a currency other than the company's base currency are **not s
 - **Left out and counted:** months of runs in another currency than the company's.
 - **Rule: totals per department only, never a person's pay.** But a department of one person shows that person's pay, so the page and its API need `erp-reporting.read` for someone who may read payroll; the page says so. (No minimum department size is applied in R3.)
 
+## The owner dashboard (R4)
+
+Seven tiles, all in the company's currency, all from this module's own copies (no module's tables are read):
+
+| Tile | Figure | Drill-down |
+| --- | --- | --- |
+| Cash | the cash flow forecast's opening balance (the active bank accounts' ledger balances; the same code) | `erp-reporting/cash-flow` |
+| Receivables | what is left of open invoices after receipts and credit notes (the forecast's open-item maths, shared), with the **overdue** part (due before today) on the detail line | `erp-finance/ageing` (Finance's own screen) |
+| Payables | the same for bills and debit notes | `erp-finance/ageing` |
+| Sales this month | revenue of the calendar month to today, with margin and margin percent (the sales report's own maths) | `erp-reporting/sales` (the page has no period link yet) |
+| Stock value | the sum of the values of all stock documents that arrived with a value; the detail line says how many have none yet | `erp-inventory/stock-value` (Inventory's own screen) |
+| Payroll cost | gross plus employer insurance of the latest month that has a booked run, with the month and headcount | `erp-reporting/payroll-cost` |
+| Pipeline | the amount of open opportunities, with the weighted amount and the count | `erp-crm/opportunities` (CRM's own screen) |
+
+- **No data is not zero.** A tile says "-" and "No data yet" when its source has never sent anything: no active bank account, no invoice (receivables, sales), no bill (payables), no stock document with a value, no payroll month with people, no opportunity. A tile with data and a zero amount shows 0.00.
+- Other-currency documents and opportunities are left out and counted on the detail line.
+- **Stock value caveat:** the value is the sum of what Inventory sent since this module subscribed, so it equals Inventory's own stock value only when every document arrived. Documents held from before R4 have no value until their event is sent again (replay, R5). The tile says how many are missing.
+- Every user with `erp-reporting.read` for the company sees every tile; the drill-down opens another module's screen, which needs the user's own permission there.
+
 ## Company access (decision made in R1)
 
 R0 left open whether a user's company grants filter the reports. **Decision: they do.** A grant is for the whole tenant or for one company (resource scope `company:CODE`, the scope MasterData's company events carry). Every report and the dashboard check the company through `CompanyAccess`: the company must exist (the copy, else MasterData as the caller) **and** `IAccessScopes.HasPermissionAsync(permission, ["company:CODE"])` must be true, else the answer is 403. `erp-reporting.read` is checked for the report and the dashboard, `erp-reporting.export` for the Excel file. A tenant-wide grant sees every company. (The other ERP modules only ask MasterData about companies they do not hold; Reporting is stricter because it shows figures across modules.) The endpoint's own `RequirePermission` is the coarse check (the permission in some scope). Not yet tested against the real grant store: the tests use a fake `IAccessScopes`.
 
 ## API
 
-- `GET /api/erp-reporting/dashboard/{company}` (`erp-reporting.read`): the company's code, names, base currency, the time it was made and a list of **tiles**, which is empty until R4. An unknown company answers 404.
+- `GET /api/erp-reporting/dashboard/{company}` (`erp-reporting.read`): the company's code, names, base currency, the time it was made and a list of seven **tiles** (code, English and Arabic title, value as text with the company's currency, a detail line in both languages, `hasData` and the `drillTo` route). An unknown company answers 404; a company the user has no grant for answers 403.
 - `GET /api/erp-reporting/sales/{company}?from=&to=&group=` (`erp-reporting.read`): sales by `group` = `customer` (default), `item` or `month` for the period (default: the current calendar year up to today; only `to` given: that year's start to it; only `from` given: up to today). Rows (key, names in both languages, revenue, quantity, cost of goods sold, margin, margin percent, null when the revenue is 0), a totals row, the monthly series of the dated figures, the count of documents in other currencies and of unassigned cost lines. `from` after `to`, a period over 5 years and an unknown group answer 400. Item names come from `item-changed` when known, else the code; customer names are the newest names an invoice carried, else the code.
 - `GET /api/erp-reporting/cash-flow/{company}?asOf=` (`erp-reporting.read`): the forecast (`CashFlowDto`: weeks, overdue, totals, lowest balance and week, the left-out counts and the projected-payroll facts). `asOf` more than 30 days from today answers 400.
 - `GET /api/erp-reporting/cash-flow/{company}/export?asOf=&arabic=` (`erp-reporting.export`): Excel `cash-flow-{company}.xlsx` (`{ fileName, content }`): one sheet "Cash flow" with the header (company, currency, period, opening balance, generated time), the overdue row, the 13 weeks, a bold totals row, the lowest balance and the notes.
@@ -113,7 +133,7 @@ The query reads the company's sale rows of the period (index on company and date
 
 ## Screens
 
-- `/erp-reporting/dashboard` (Reporting menu group, Dashboard): the company picker, the company header, a list of the available reports (a plain link to the sales report, no tile) and the empty state "No dashboard figures yet".
+- `/erp-reporting/dashboard` (Reporting menu group, Dashboard): the company picker, the company header, the list of reports and the seven figure cards. Each card is a link to the screen the figure comes from (that screen needs the user's own permission in its module). A card whose source module has sent nothing yet shows **"-" and "No data yet"**, never a zero, so a module added late is not mistaken for an empty one.
 - `/erp-reporting/sales` (Reporting menu group, Sales by customer and item): filters (company, from, to, group by customer / item / month), the rows table, a **totals row**, the notes ("n documents in other currencies are left out", "n cost lines have no known customer or date"), the Excel button, and a monthly totals table (when not grouped by month). **There is no chart in R1**; drill from a customer to its documents is not built.
 
 Arabic is the default language and the layout is right-to-left ready (logical CSS properties only). Texts are in `i18n/ar.json` and `i18n/en.json`, keyed by the English text; a test checks that every text each page asks for has an Arabic translation and that both files have the same keys.
@@ -121,7 +141,7 @@ Arabic is the default language and the layout is right-to-left ready (logical CS
 Which parts use MudTail components and which plain markup, honestly:
 
 - **MudTail components:** `PageHeader` and `MudTailDataTable` (the rows table and the monthly totals table).
-- **Plain markup** (with MudTail's CSS classes `mud-paper`, `mud-typography`, `mud-container`, `mud-button-*`): the company picker, the date inputs and the group selector (MudTail has no select or form component yet), the **totals row** (a plain definition list under the table: the wrapper has no footer row yet, plan item M4), the notes, the Excel button and download link (MudTail has no download component), the cards, and the dashboard's report link.
+- **Plain markup** (with MudTail's CSS classes `mud-paper`, `mud-typography`, `mud-container`, `mud-button-*`): the company picker, the date inputs and the group selector (MudTail has no select or form component yet), the **totals row** (a plain definition list under the table: the wrapper has no footer row yet, plan item M4), the notes, the Excel button and download link (MudTail has no download component), the cards (the dashboard's figure cards are plain `<a>` blocks: MudTail has no card or tile component), and the dashboard's report link.
 - The tables are filled by a JavaScript component, so the bUnit tests check that the page renders two tables and test the row formatting (`SalesRowView`) directly, not the table's cells.
 
 - `/erp-reporting/cash-flow` (Reporting menu group, Cash flow forecast; also linked from the dashboard): filters (company, as-of date), the opening balance and the lowest balance with its week (in the **warning style** and with a message when it is below zero), the table of the weeks (the **overdue row first**, then 13 weeks; a week with projected payroll is marked), a totals row, the notes (overdue counted in week 1, **the payroll projection assumption**, documents after the 13 weeks, other currencies left out) and the Excel button. **No chart in R2**: a table.
@@ -152,4 +172,4 @@ Migrations are built for all four engines and tested on PostgreSQL only.
 
 ## Not yet
 
-The owner dashboard (R4), a minimum department size for the payroll report, drill from a customer to its documents, a chart, other currencies, rebuild by replay (R5).
+A minimum department size for the payroll report, drill from a customer to its documents, a chart, other currencies, rebuild by replay (R5).

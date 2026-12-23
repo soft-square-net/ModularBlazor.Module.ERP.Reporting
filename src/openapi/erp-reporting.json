@@ -3,7 +3,7 @@
   "info": {
     "title": "Reporting",
     "description": "ERP Reporting: reports across the other ERP modules, built from this module's own copies of their events. It owns no business data and publishes no events. R1: sales by customer, item and month, with an Excel file. R2: the 13-week cash flow forecast, with an Excel file. R3: payroll cost by department and month, from Payroll's totals only (never a person's pay), with an Excel file.",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "servers": [
     {
@@ -618,7 +618,10 @@
           "titleEn",
           "titleAr",
           "value",
-          "drillTo"
+          "drillTo",
+          "hasData",
+          "detailEn",
+          "detailAr"
         ],
         "type": "object",
         "properties": {
@@ -635,6 +638,21 @@
             "type": "string"
           },
           "drillTo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasData": {
+            "type": "boolean"
+          },
+          "detailEn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detailAr": {
             "type": [
               "null",
               "string"

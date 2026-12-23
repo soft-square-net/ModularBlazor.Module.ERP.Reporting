@@ -3,7 +3,7 @@
 @using System.Globalization
 @using System.Net.Http.Json
 
-@* The owner dashboard. R0 has no figures yet: the company header and an empty state. The header is MudTail's PageHeader; the company picker, the cards and the empty-state text are plain markup (MudTail has no form or card components yet). *@
+@* The owner dashboard (R4): seven figure cards, each a link to the screen the figure comes from. The header is MudTail's PageHeader; the company picker, the figure cards and the texts are plain markup (MudTail has no form, card or tile components yet). *@
 
 <PageHeader Title="@L["Dashboard"]" />
 
@@ -44,7 +44,6 @@
     {
       <section class="mud-paper mud-elevation-2 rp-card" id="rp-empty">
         <h2 class="mud-typography mud-typography-h6">@L["No dashboard figures yet"]</h2>
-        <p class="mud-typography mud-typography-body2 rp-muted">@L["The dashboard figures arrive in a later slice. The reports that exist are listed below."]</p>
       </section>
     }
     else
@@ -52,12 +51,18 @@
       <div class="rp-tiles" id="rp-tiles">
         @foreach (var tile in d.Tiles)
         {
-          <section class="mud-paper mud-elevation-2 rp-card">
+          <a class="mud-paper mud-elevation-2 rp-card rp-tile @(tile.HasData ? "" : "rp-tile-empty")" id="@($"rp-tile-{tile.Code}")" href="@tile.DrillTo">
             <h3 class="mud-typography mud-typography-subtitle2">@Name(tile.TitleEn, tile.TitleAr)</h3>
-            <p class="mud-typography mud-typography-h5">@tile.Value</p>
-          </section>
+            <p class="mud-typography mud-typography-h5 rp-tile-value" dir="ltr">@tile.Value</p>
+            @if (!tile.HasData)
+            {
+              <p class="mud-typography mud-typography-caption rp-warn rp-tile-nodata">@L["No data yet"]</p>
+            }
+            <p class="mud-typography mud-typography-body2 rp-muted rp-tile-detail">@Name(tile.DetailEn ?? "", tile.DetailAr ?? "")</p>
+          </a>
         }
       </div>
+      <p class="mud-typography mud-typography-caption rp-muted" id="rp-tiles-note">@L["Each figure opens the screen of the module it comes from; that screen needs your permission there."]</p>
     }
   }
 </div>

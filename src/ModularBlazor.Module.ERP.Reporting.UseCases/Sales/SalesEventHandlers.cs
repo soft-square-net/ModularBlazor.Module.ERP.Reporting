@@ -20,8 +20,14 @@ public sealed record OrderDeliveryLine(int OrderLine, string ItemCode, decimal Q
 /// <summary><c>erp-inventory.order-delivery.v1</c>: goods delivered against a Sales order, or (negative quantities, with <c>Reverses</c>) a delivery reversed.</summary>
 public sealed record OrderDeliveryPosted(string CompanyCode, string OrderNumber, string DocumentNumber, string? Reverses, IReadOnlyList<OrderDeliveryLine> Lines);
 
-/// <summary><c>erp-inventory.stock-posted.v1</c>: only the document's number, kind and date are kept, not the moves.</summary>
-public sealed record StockPosted(string CompanyCode, string Kind, string Number, DateOnly Date);
+/// <summary>A move of <c>erp-inventory.stock-posted.v1</c>: only its signed value (negative when stock goes out) is read.</summary>
+public sealed record StockMovedValue(decimal Value);
+
+/// <summary>
+/// <c>erp-inventory.stock-posted.v1</c>: the document's number, kind and date are kept, and the sum of its moves' values (R4). <c>Moves</c> is null in an event that carries none
+/// (the value then stays unknown).
+/// </summary>
+public sealed record StockPosted(string CompanyCode, string Kind, string Number, DateOnly Date, IReadOnlyList<StockMovedValue>? Moves = null);
 
 /// <summary><c>erp-sales.order-changed.v1</c>: only the order's customer is kept.</summary>
 public sealed record OrderChanged(string CompanyCode, string Number, string CustomerCode, int Version);
@@ -63,7 +69,10 @@ public sealed class OrderDeliveryHandler(IRepository<DeliveryCostRow> rows) : II
     }
 }
 
-/// <summary>Keeps the date of each stock document, once.</summary>
+/// <summary>
+/// Keeps the date of each stock document, once, and its value: the sum of the moves' values. A document held without a value (from before the value was kept) is filled by a repeat
+/// of its event; a known value is never changed.
+/// </summary>
 public sealed class StockPostedHandler(IRepository<StockDocumentCopy> documents) : IIntegrationEventHandler
 {
     public async Task HandleAsync(IntegrationEnvelope envelope, CancellationToken ct)
@@ -72,8 +81,13 @@ public sealed class StockPostedHandler(IRepository<StockDocumentCopy> documents)
         var company = Rules.Code(e.CompanyCode);
         var number = (e.Number ?? "").Trim();
         if (number.Length == 0) return;
-        if (await documents.FirstOrDefaultAsync(new StockDocumentByNumberSpec(company, number), ct) is not null) return;
-        await documents.AddAsync(StockDocumentCopy.Create(company, number, e.Kind, e.Date), ct);
+        decimal? value = e.Moves is null ? null : e.Moves.Sum(m => m.Value);
+        if (await documents.FirstOrDefaultAsync(new StockDocumentByNumberSpec(company, number), ct) is { } held)
+        {
+            if (value is { } filled) held.TakeValue(filled);
+            return;
+        }
+        await documents.AddAsync(StockDocumentCopy.Create(company, number, e.Kind, e.Date, value), ct);
     }
 }
 
