@@ -72,9 +72,15 @@ public sealed class PayrollCostTests(PostgreSqlDatabase database) : IClassFixtur
         }
     }
 
-    private static PayrollCostService Service(ReportingDbContext context, IAccessScopes? access = null) =>
+    private sealed class Names(params (string Id, string En, string Ar)[] units) : IUnitNames
+    {
+        public Task<IReadOnlyDictionary<string, UnitName>> NamesAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyDictionary<string, UnitName>>(units.ToDictionary(u => u.Id, u => new UnitName(u.En, u.Ar)));
+    }
+
+    private static PayrollCostService Service(ReportingDbContext context, IAccessScopes? access = null, IUnitNames? names = null) =>
         new(new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), access ?? new Access(AccessScope.Tenant)),
-            new EfRepository<PayrollCostRow>(context), new Clock());
+            new EfRepository<PayrollCostRow>(context), names ?? new Names(), new Clock());
 
     private static async Task<PayrollCostReportDto> Report(ReportingDbContext context, string group = "department", string company = "HQ") =>
         (await Service(context).BuildAsync(company, null, null, group, ReportingPermissions.Read, Ct)).Value;
@@ -93,6 +99,17 @@ public sealed class PayrollCostTests(PostgreSqlDatabase database) : IClassFixtur
         (byDepartment.Totals.Gross, byDepartment.Totals.NetPay, byDepartment.Totals.Headcount, byDepartment.LatestMonth).ShouldBe((79000m, 63500m, 4, "2027-06"));
         var byMonth = await Report(context, "month");
         byMonth.Rows.Select(r => (r.Key, r.Headcount, r.TotalCost)).ShouldBe([("2027-05", 4, 46312.5m), ("2027-06", 4, 47500m)]);
+    }
+
+    [Fact]
+    public async Task TheReportNamesADepartmentFromOrganizationAndFallsBackToItsPath()
+    {
+        await using var context = await TenantAsync("pc11");
+        await Hear(context, Run(5, 1, "EGP", "HQ", Dept(Press, "/hq/press", 3, 30000m, 5625m, 24000m), Dept(Sales, "/hq/sales", 2, 20000m, 3750m, 16000m)));
+
+        var named = (await Service(context, names: new Names((Press.ToString("D"), "Press desk", "مكتب الصحافة"))).BuildAsync("HQ", null, null, "department", ReportingPermissions.Read, Ct)).Value;
+
+        named.Rows.Select(r => (r.NameEn, r.NameAr)).ShouldBe([("Press desk", "مكتب الصحافة"), ("/hq/sales", "/hq/sales")]);
     }
 
     [Fact]

@@ -48,7 +48,8 @@ public static class PayrollCostReport
     public static string? CheckPeriod(DateOnly from, DateOnly to) =>
         from > to ? "The period starts after it ends." : from.AddYears(MaxYears) < to ? $"The period is longer than {MaxYears} years." : null;
 
-    public static PayrollCostReportDto Build(string company, string currency, DateOnly from, DateOnly to, string group, IEnumerable<PayrollCostRow> rows, DateTimeOffset now)
+    public static PayrollCostReportDto Build(string company, string currency, DateOnly from, DateOnly to, string group, IEnumerable<PayrollCostRow> rows, DateTimeOffset now,
+        IReadOnlyDictionary<string, UnitName>? names = null)
     {
         bool InPeriod(PayrollCostRow r) => r.Year * 12 + r.Month >= from.Year * 12 + from.Month && r.Year * 12 + r.Month <= to.Year * 12 + to.Month;
         var inPeriod = rows.Where(InPeriod).ToList();
@@ -64,9 +65,11 @@ public static class PayrollCostReport
 
         var byDepartment = mine.GroupBy(r => r.DepartmentKey).Select(g =>
         {
+            // The unit's own name when Organization gave it; else the newest path the department was seen under, else its id.
             var name = g.Key.Length == 0 ? null : paths.GetValueOrDefault(g.Key) ?? g.Key;
+            var unit = g.Key.Length == 0 ? null : names?.GetValueOrDefault(g.Key);
             var key = g.Key.Length == 0 ? NoDepartment : g.Key;
-            return Sum(key, name ?? "No department", name ?? "بلا قسم", latestRows.Where(r => r.DepartmentKey == g.Key).Sum(r => r.Headcount), g);
+            return Sum(key, unit?.NameEn ?? name ?? "No department", unit?.NameAr ?? name ?? "بلا قسم", latestRows.Where(r => r.DepartmentKey == g.Key).Sum(r => r.Headcount), g);
         }).OrderBy(r => r.Key.StartsWith('~') ? 1 : 0).ThenByDescending(r => r.TotalCost).ThenBy(r => r.NameEn, StringComparer.Ordinal).ToList();
 
         var byMonth = mine.GroupBy(r => MonthText(r.Year, r.Month)).Select(g => Sum(g.Key, g.Key, g.Key, g.Sum(r => r.Headcount), g)).OrderBy(r => r.Key, StringComparer.Ordinal).ToList();
@@ -89,7 +92,7 @@ public static class PayrollCostReport
 public sealed record GetPayrollCostQuery(string Company, DateOnly? From, DateOnly? To, string? Group) : IQuery<Result<PayrollCostReportDto>>;
 
 /// <summary>Reads the company's rows and builds the report. Used by both the screen's query and the Excel export, with the permission each needs.</summary>
-public sealed class PayrollCostService(CompanyAccess companies, IReadRepository<PayrollCostRow> rows, TimeProvider clock)
+public sealed class PayrollCostService(CompanyAccess companies, IReadRepository<PayrollCostRow> rows, IUnitNames unitNames, TimeProvider clock)
 {
     public async Task<Result<PayrollCostReportDto>> BuildAsync(string company, DateOnly? from, DateOnly? to, string? group, string permission, CancellationToken ct)
     {
@@ -105,7 +108,9 @@ public sealed class PayrollCostService(CompanyAccess companies, IReadRepository<
         if (!found.IsSuccess) return found.As<CompanyCopy, PayrollCostReportDto>();
         var code = found.Value.Code;
         var list = await rows.ListAsync(new PayrollCostRowsOfCompanySpec(code, start, end), ct);
-        return PayrollCostReport.Build(code, found.Value.BaseCurrency, start, end, grouping, list, now);
+        // Names only for the department view, and only when some row has a department.
+        var names = grouping == PayrollCostGroups.Department && list.Any(r => r.DepartmentKey.Length > 0) ? await unitNames.NamesAsync(ct) : null;
+        return PayrollCostReport.Build(code, found.Value.BaseCurrency, start, end, grouping, list, now, names);
     }
 }
 

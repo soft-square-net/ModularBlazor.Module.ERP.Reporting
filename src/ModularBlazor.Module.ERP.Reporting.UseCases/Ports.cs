@@ -10,3 +10,16 @@ public interface ICompanyLookup
 }
 
 public sealed class MasterDataUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>A department's names as Organization holds them.</summary>
+public sealed record UnitName(string NameEn, string NameAr);
+
+public interface IUnitNames
+{
+    /// <summary>
+    /// The names of the units the caller may see, by unit id ("D" format), asked of Organization as the caller. Empty when Organization is not there,
+    /// cannot be reached or the caller sees none: a report then shows the unit's path, as it did before.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, UnitName>> NamesAsync(CancellationToken ct);
+}
+

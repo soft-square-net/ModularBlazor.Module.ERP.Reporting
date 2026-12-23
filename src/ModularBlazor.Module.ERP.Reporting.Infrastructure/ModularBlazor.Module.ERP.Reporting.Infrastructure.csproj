@@ -12,6 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="..\ModularBlazor.Module.ERP.Reporting.Core\ModularBlazor.Module.ERP.Reporting.Core.csproj" />
     <ProjectReference Include="..\ModularBlazor.Module.ERP.Reporting.UseCases\ModularBlazor.Module.ERP.Reporting.UseCases.csproj" />
+    <!-- The departments' names, read over HTTP. -->
+    <PackageReference Include="soft.square.net.Organization.Contracts" Version="1.0.0-preview.1" />
   </ItemGroup>
 
 </Project>

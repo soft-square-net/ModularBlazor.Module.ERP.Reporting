@@ -39,6 +39,16 @@ public sealed class PayrollCostRules
     }
 
     [Fact]
+    public void ADepartmentShowsItsOwnNameWhenOrganizationGaveOneAndItsPathWhenNot()
+    {
+        var names = new Dictionary<string, UnitName> { [Press.ToString("D")] = new("Press desk", "مكتب الصحافة") };
+        var report = PayrollCostReport.Build("HQ", "EGP", From, To, "department",
+            [Row(5, Press, "/hq/press", 3, 10000m, 1000m), Row(5, Sales, "/hq/sales", 2, 20000m, 2000m), Row(5, null, null, 1, 5000m, 0m)], Now, names);
+
+        report.Rows.Select(r => (r.NameEn, r.NameAr)).ShouldBe([("/hq/sales", "/hq/sales"), ("Press desk", "مكتب الصحافة"), ("No department", "بلا قسم")]);
+    }
+
+    [Fact]
     public void ByDepartmentHeadcountIsTheLatestMonthsAndCostsAddUpOverTheMonths()
     {
         var report = Build("department", Row(4, Press, "/hq/press", 3, 1000m, 100m), Row(5, Press, "/hq/press", 5, 2000m, 200m), Row(5, Sales, "/hq/sales", 2, 500m, 50m));
