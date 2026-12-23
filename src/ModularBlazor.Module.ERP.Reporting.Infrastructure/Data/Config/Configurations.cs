@@ -4,6 +4,7 @@ using ModularBlazor.Module.ERP.Reporting.Core;
 using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.DepreciationAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
@@ -211,6 +212,21 @@ public sealed class DepreciationRowConfiguration : IEntityTypeConfiguration<Depr
         row.Property(r => r.EntryNumber).HasMaxLength(50);
         row.Property(r => r.Amount).HasPrecision(19, 4);
         row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Year, r.Month, r.ClassCode }).IsUnique();
+    }
+}
+
+public sealed class ExpenseRowConfiguration : IEntityTypeConfiguration<ExpenseRow>
+{
+    public void Configure(EntityTypeBuilder<ExpenseRow> row)
+    {
+        row.ToTable("expense_rows");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.CategoryCode).HasMaxLength(20);
+        row.Property(r => r.Currency).HasMaxLength(3);
+        row.Property(r => r.EntryNumber).HasMaxLength(50);
+        row.Property(r => r.Amount).HasPrecision(19, 4);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.ClaimId, r.CategoryCode }).IsUnique();
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Date });
     }
 }
 

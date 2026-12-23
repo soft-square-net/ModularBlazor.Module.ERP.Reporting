@@ -427,6 +427,65 @@ namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data.Migrations.Orac
                     b.ToTable("erp_reporting_depreciation_rows", (string)null);
                 });
 
+            modelBuilder.Entity("ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate.ExpenseRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(10)");
+
+                    OraclePropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("DECIMAL(19,4)");
+
+                    b.Property<string>("CategoryCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<int>("ClaimId")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("CompanyCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("NVARCHAR2(3)");
+
+                    b.Property<string>("Date")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)");
+
+                    b.Property<string>("EntryNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("NVARCHAR2(50)");
+
+                    b.Property<int>("SourceVersion")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "CompanyCode", "Date");
+
+                    b.HasIndex("TenantId", "CompanyCode", "ClaimId", "CategoryCode")
+                        .IsUnique();
+
+                    b.ToTable("erp_reporting_expense_rows", (string)null);
+                });
+
             modelBuilder.Entity("ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate.PayrollCostRow", b =>
                 {
                     b.Property<int>("Id")

@@ -2,6 +2,7 @@ using System.Globalization;
 using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.DepreciationAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
@@ -24,7 +25,7 @@ public sealed record DashboardDto(string CompanyCode, string NameEn, string Name
 public sealed record DashboardInputs(
     IReadOnlyList<BankAccountCopy> Banks, IReadOnlyList<LedgerBalance> Balances, IReadOnlyList<OpenItemRow> Items, IReadOnlyList<SettlementRow> Settlements,
     bool AnySales, IReadOnlyList<SaleRow> MonthSales, IReadOnlyList<DeliveryCostRow> Costs, IReadOnlyList<StockDocumentCopy> StockDocuments,
-    IReadOnlyList<PayrollCostRow> PayrollRows, IReadOnlyList<OpportunityCopy> Opportunities, IReadOnlyList<DepreciationRow> Depreciation);
+    IReadOnlyList<PayrollCostRow> PayrollRows, IReadOnlyList<OpportunityCopy> Opportunities, IReadOnlyList<DepreciationRow> Depreciation, IReadOnlyList<ExpenseRow> Expenses);
 
 /// <summary>The eight tiles from the module's own rows. Pure, so it is tested without a database. Money is shown to two decimals in the company's currency.</summary>
 public static class DashboardTiles
@@ -37,6 +38,7 @@ public static class DashboardTiles
     public const string Payroll = "payroll";
     public const string Pipeline = "pipeline";
     public const string Depreciation = "depreciation";
+    public const string Expenses = "expenses";
 
     /// <summary>
     /// The permission a tile's source module asks for the same figures (phase 11, H4). The dashboard shows a tile only to a user who holds it for the company too, so the card
@@ -45,10 +47,10 @@ public static class DashboardTiles
     public static IReadOnlyDictionary<string, string> SourcePermissions { get; } = new Dictionary<string, string>
     {
         [Cash] = "erp-finance.bank.read", [Receivables] = "erp-finance.sales.read", [Payables] = "erp-finance.purchases.read", [Sales] = "erp-sales.orders.read",
-        [Stock] = "erp-inventory.stock.read", [Payroll] = "erp-payroll.run.read", [Pipeline] = "erp-crm.opportunity.read", [Depreciation] = "erp-fixedassets.runs.read"
+        [Stock] = "erp-inventory.stock.read", [Payroll] = "erp-payroll.run.read", [Pipeline] = "erp-crm.opportunity.read", [Depreciation] = "erp-fixedassets.runs.read", [Expenses] = "erp-expenses.claims.read"
     };
 
-    public static IReadOnlyList<string> Codes { get; } = [Cash, Receivables, Payables, Sales, Stock, Payroll, Pipeline, Depreciation];
+    public static IReadOnlyList<string> Codes { get; } = [Cash, Receivables, Payables, Sales, Stock, Payroll, Pipeline, Depreciation, Expenses];
 
     public const string NoValue = "-";
 
@@ -67,7 +69,7 @@ public static class DashboardTiles
         return
         [
             CashTile(currency, i), OpenTile(true, currency, today, flows, otherDocs, i), OpenTile(false, currency, today, flows, otherDocs, i), SalesTile(company, currency, now, today, i),
-            StockTile(currency, i), PayrollTile(currency, i), PipelineTile(currency, i), DepreciationTile(currency, today, i)
+            StockTile(currency, i), PayrollTile(currency, i), PipelineTile(currency, i), DepreciationTile(currency, today, i), ExpensesTile(currency, today, i)
         ];
     }
 
@@ -162,6 +164,22 @@ public static class DashboardTiles
             $"{month}, {Count(classes)} class(es); {today.Year} to date {Money(thisYear, currency)}", $"{month}، {Count(classes)} فئة؛ {today.Year} حتى الآن {Money(thisYear, currency)}");
     }
 
+    /// <summary>The month of the latest booked claim and the year to date, from totals per category and claim (never a line or a person).</summary>
+    private static DashboardTileDto ExpensesTile(string currency, DateOnly today, DashboardInputs i)
+    {
+        const string drill = "erp-expenses/reports";
+        var rows = i.Expenses.Where(r => r.Amount != 0m && string.Equals(r.Currency, currency, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (rows.Count == 0) return None(Expenses, "Expenses", "المصروفات", drill, "No booked expense claim has arrived yet.", "لم تصل بعد مطالبة مصروفات مرحَّلة.");
+        var latest = rows.Max(r => r.Date.Year * 12 + r.Date.Month);
+        var ofMonth = rows.Where(r => r.Date.Year * 12 + r.Date.Month == latest).ToList();
+        var first = ofMonth[0].Date;
+        var month = $"{first.Year:0000}-{first.Month:00}";
+        var claims = ofMonth.Select(r => r.ClaimId).Distinct().Count();
+        var thisYear = rows.Where(r => r.Date.Year == today.Year).Sum(r => r.Amount);
+        return new(Expenses, "Expenses", "المصروفات", Money(ofMonth.Sum(r => r.Amount), currency), drill, true,
+            $"{month}, {Count(claims)} claim(s); {today.Year} to date {Money(thisYear, currency)}", $"{month}، {Count(claims)} مطالبة؛ {today.Year} حتى الآن {Money(thisYear, currency)}");
+    }
+
     private static DashboardTileDto PipelineTile(string currency, DashboardInputs i)
     {
         const string drill = "erp-crm/opportunities";
@@ -186,7 +204,7 @@ public sealed record GetDashboardQuery(string Company) : IQuery<Result<Dashboard
 public sealed class DashboardService(
     CompanyAccess companies, IReadRepository<BankAccountCopy> banks, IReadRepository<LedgerBalance> balances, IReadRepository<OpenItemRow> items, IReadRepository<SettlementRow> settlements,
     IReadRepository<SaleRow> sales, IReadRepository<DeliveryCostRow> costs, IReadRepository<StockDocumentCopy> stockDocuments, IReadRepository<PayrollCostRow> payroll,
-    IReadRepository<OpportunityCopy> opportunities, IReadRepository<DepreciationRow> depreciation, TimeProvider clock)
+    IReadRepository<OpportunityCopy> opportunities, IReadRepository<DepreciationRow> depreciation, IReadRepository<ExpenseRow> expenses, TimeProvider clock)
 {
     public async Task<Result<DashboardDto>> BuildAsync(string company, CancellationToken ct)
     {
@@ -203,7 +221,7 @@ public sealed class DashboardService(
             await sales.AnyAsync(new SaleRowsOfCompanySpec(c.Code), ct), await sales.ListAsync(new SaleRowsInPeriodSpec(c.Code, new DateOnly(today.Year, today.Month, 1), today), ct),
             await costs.ListAsync(new DeliveryCostRowsOfCompanySpec(c.Code), ct), await stockDocuments.ListAsync(new StockDocumentValuesOfCompanySpec(c.Code), ct),
             await payroll.ListAsync(new PayrollCostRowsOfCompanyAllSpec(c.Code), ct), await opportunities.ListAsync(new OpportunitiesOfCompanySpec(c.Code), ct),
-            await depreciation.ListAsync(new DepreciationRowsOfCompanySpec(c.Code), ct));
+            await depreciation.ListAsync(new DepreciationRowsOfCompanySpec(c.Code), ct), await expenses.ListAsync(new ExpenseRowsOfCompanySpec(c.Code), ct));
         var tiles = new List<DashboardTileDto>();
         foreach (var tile in DashboardTiles.Build(c.Code, c.BaseCurrency, now, inputs))
             if (!DashboardTiles.SourcePermissions.TryGetValue(tile.Code, out var needed) || await companies.HoldsAsync(needed, c.Code, ct)) tiles.Add(tile);

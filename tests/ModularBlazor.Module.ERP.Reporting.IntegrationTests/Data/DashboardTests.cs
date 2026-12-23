@@ -48,7 +48,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
     internal static DashboardService Service(ReportingDbContext context, CompanyAccess access, TimeProvider clock) =>
         new(access, new EfRepository<BankAccountCopy>(context), new EfRepository<LedgerBalance>(context), new EfRepository<OpenItemRow>(context), new EfRepository<SettlementRow>(context),
             new EfRepository<SaleRow>(context), new EfRepository<DeliveryCostRow>(context), new EfRepository<StockDocumentCopy>(context), new EfRepository<PayrollCostRow>(context),
-            new EfRepository<OpportunityCopy>(context), new EfRepository<Core.DepreciationAggregate.DepreciationRow>(context), clock);
+            new EfRepository<OpportunityCopy>(context), new EfRepository<Core.DepreciationAggregate.DepreciationRow>(context), new EfRepository<Core.ExpenseAggregate.ExpenseRow>(context), clock);
 
     private static DashboardService Service(ReportingDbContext context, IAccessScopes? access = null) =>
         Service(context, new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), access ?? new Access(AccessScope.Tenant)), new Clock());
@@ -110,6 +110,32 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Depreciation);
         (tile.HasData, tile.Value).ShouldBe((true, "1,200.00 EGP"));
         tile.DetailEn.ShouldBe("2027-05, 1 class(es); 2027 to date 2,200.00 EGP");
+    }
+
+    private static async Task HearClaim(ReportingDbContext context, int claim, int version, params (string Category, decimal Amount)[] categories)
+    {
+        var data = new { companyCode = "HQ", claimId = claim, number = $"EX-{claim:000000}", date = "2027-03-10", currency = "EGP", entryNumber = "JV-" + version, version, total = categories.Sum(c => c.Amount),
+            categories = categories.Select(c => new { categoryCode = c.Category, amount = c.Amount }).ToArray() };
+        await new UseCases.Expenses.ClaimPostedHandler(new EfRepository<Core.ExpenseAggregate.ExpenseRow>(context)).HandleAsync(Envelope(ReportingEvents.ClaimPosted, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task ExpensesTakeANewerSendInPlaceIgnoreAnOlderOneAndZeroeACategoryTheSendLeavesOut()
+    {
+        await using var context = await TenantAsync("dash-exp1");
+
+        await HearClaim(context, 7, 1, ("TRAVEL", 100m), ("MEALS", 60m));
+        await HearClaim(context, 7, 1, ("TRAVEL", 9999m));            // the same send again: nothing changes
+        await HearClaim(context, 8, 1, ("TRAVEL", 40m));
+        await HearClaim(context, 7, 2, ("TRAVEL", 120m));             // a newer send of claim 7 without MEALS
+
+        await using var read = database.For("dash-exp1");
+        (await read.ExpenseRows.OrderBy(r => r.ClaimId).ThenBy(r => r.CategoryCode).Select(r => new { r.ClaimId, r.CategoryCode, r.Amount }).ToListAsync(Ct))
+            .Select(r => (r.ClaimId, r.CategoryCode, r.Amount)).ShouldBe([(7, "MEALS", 0m), (7, "TRAVEL", 120m), (8, "TRAVEL", 40m)]);
+        var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Expenses);
+        (tile.HasData, tile.Value).ShouldBe((true, "160.00 EGP"));
+        tile.DetailEn.ShouldBe("2027-03, 2 claim(s); 2027 to date 160.00 EGP");
     }
 
     [Fact]
@@ -184,7 +210,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         dashboard.Tiles.Select(t => (t.Code, t.HasData, t.Value)).ShouldBe(
         [
             ("cash", true, "10,400.00 EGP"), ("receivables", true, "740.00 EGP"), ("payables", true, "912.00 EGP"), ("sales", true, "300.00 EGP"), ("stock", true, "1,000.00 EGP"),
-            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-")
+            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-")
         ]);
         dashboard.Tiles.Single(t => t.Code == "receivables").DetailEn.ShouldBe("Overdue 740.00 EGP");
         dashboard.Tiles.Single(t => t.Code == "pipeline").DetailEn.ShouldBe("Weighted 2,500.00 EGP, 1 open deal(s)");

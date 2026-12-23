@@ -15,8 +15,9 @@ public sealed class DashboardTilesRules
     private static DashboardInputs Inputs(
         IEnumerable<BankAccountCopy>? banks = null, IEnumerable<LedgerBalance>? balances = null, IEnumerable<OpenItemRow>? items = null, IEnumerable<SettlementRow>? settlements = null,
         bool anySales = false, IEnumerable<SaleRow>? monthSales = null, IEnumerable<DeliveryCostRow>? costs = null, IEnumerable<StockDocumentCopy>? stock = null,
-        IEnumerable<PayrollCostRow>? payroll = null, IEnumerable<OpportunityCopy>? opportunities = null, IEnumerable<Core.DepreciationAggregate.DepreciationRow>? depreciation = null) =>
-        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []]);
+        IEnumerable<PayrollCostRow>? payroll = null, IEnumerable<OpportunityCopy>? opportunities = null, IEnumerable<Core.DepreciationAggregate.DepreciationRow>? depreciation = null,
+        IEnumerable<Core.ExpenseAggregate.ExpenseRow>? expenses = null) =>
+        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []]);
 
     private static DashboardTileDto Tile(DashboardInputs i, string code) => DashboardTiles.Build("HQ", "EGP", Now, i).Single(t => t.Code == code);
 
@@ -40,7 +41,7 @@ public sealed class DashboardTilesRules
         tiles.ToDictionary(t => t.Code, t => t.DrillTo).ShouldBe(new Dictionary<string, string?>
         {
             ["cash"] = "erp-reporting/cash-flow", ["receivables"] = "erp-finance/ageing", ["payables"] = "erp-finance/ageing", ["sales"] = "erp-reporting/sales",
-            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports"
+            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports"
         });
     }
 
@@ -227,5 +228,30 @@ public sealed class DashboardTilesRules
         DashboardTiles.Money(1234.565m, "EGP").ShouldBe("1,234.57 EGP");
         DashboardTiles.Money(-0.001m, "EGP").ShouldBe("0.00 EGP");
         DashboardTiles.Money(-5m, "USD").ShouldBe("-5.00 USD");
+    }
+
+    private static Core.ExpenseAggregate.ExpenseRow Exp(int claim, string category, DateOnly date, decimal amount, string currency = "EGP") =>
+        Core.ExpenseAggregate.ExpenseRow.Create("HQ", claim, category, date, currency, amount, "JV-1", 1);
+
+    [Fact]
+    public void ExpensesAreTheLatestMonthOfBookedClaimsWithTheYearToDate()
+    {
+        var tile = Tile(Inputs(expenses:
+        [
+            Exp(1, "TRAVEL", new(2027, 1, 10), 100m), Exp(1, "MEALS", new(2027, 1, 10), 40m), Exp(2, "TRAVEL", new(2027, 5, 3), 60m), Exp(3, "MEALS", new(2027, 5, 20), 25m),
+            Exp(3, "TRAVEL", new(2027, 5, 20), 15m), Exp(4, "TRAVEL", new(2026, 12, 1), 700m)
+        ]), "expenses");
+
+        (tile.HasData, tile.Value).ShouldBe((true, "100.00 EGP"));
+        tile.DetailEn.ShouldBe("2027-05, 2 claim(s); 2027 to date 240.00 EGP");
+        tile.DetailAr.ShouldContain("2027-05");
+    }
+
+    [Fact]
+    public void ExpensesLeaveOutAnotherCurrencyAndAClaimSetToZero()
+    {
+        var tile = Tile(Inputs(expenses: [Exp(1, "TRAVEL", new(2027, 4, 1), 50m), Exp(2, "TRAVEL", new(2027, 5, 1), 0m), Exp(3, "TRAVEL", new(2027, 6, 1), 9000m, "USD")]), "expenses");
+
+        (tile.HasData, tile.Value).ShouldBe((true, "50.00 EGP"));
     }
 }

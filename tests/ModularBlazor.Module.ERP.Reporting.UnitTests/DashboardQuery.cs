@@ -28,7 +28,7 @@ public sealed class DashboardQuery
         access.HasPermissionAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>()).Returns(call => only is null ? allowed : only(call.ArgAt<string>(0)));
         return new GetDashboardHandler(new DashboardService(
             new CompanyAccess(new CompanyDirectory(copies, lookup), access), Empty<BankAccountCopy>(), Empty<LedgerBalance>(), Empty<OpenItemRow>(), Empty<SettlementRow>(), Empty<SaleRow>(),
-            Empty<DeliveryCostRow>(), Empty<StockDocumentCopy>(), Empty<PayrollCostRow>(), Empty<OpportunityCopy>(), Empty<Core.DepreciationAggregate.DepreciationRow>(), new Clock()));
+            Empty<DeliveryCostRow>(), Empty<StockDocumentCopy>(), Empty<PayrollCostRow>(), Empty<OpportunityCopy>(), Empty<Core.DepreciationAggregate.DepreciationRow>(), Empty<Core.ExpenseAggregate.ExpenseRow>(), new Clock()));
     }
 
     /// <summary>A repository with nothing in it (reads return an empty list, "any" is false).</summary>

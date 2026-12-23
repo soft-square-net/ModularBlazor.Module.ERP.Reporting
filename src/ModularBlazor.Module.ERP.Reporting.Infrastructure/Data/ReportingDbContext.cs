@@ -5,6 +5,7 @@ using soft.square.net.WebApi.Data;
 using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.DepreciationAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
@@ -37,6 +38,7 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
     public DbSet<PayrollRunCopy> PayrollRuns => Set<PayrollRunCopy>();
     public DbSet<PayrollCostRow> PayrollCostRows => Set<PayrollCostRow>();
     public DbSet<DepreciationRow> DepreciationRows => Set<DepreciationRow>();
+    public DbSet<ExpenseRow> ExpenseRows => Set<ExpenseRow>();
     public DbSet<OpportunityCopy> Opportunities => Set<OpportunityCopy>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder) =>
