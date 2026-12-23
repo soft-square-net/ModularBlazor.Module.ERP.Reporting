@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Data;
+using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
 
@@ -25,6 +26,12 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
     public DbSet<OrderCustomerCopy> OrderCustomers => Set<OrderCustomerCopy>();
     public DbSet<StockDocumentCopy> StockDocuments => Set<StockDocumentCopy>();
     public DbSet<ItemCopy> Items => Set<ItemCopy>();
+    public DbSet<BankAccountCopy> BankAccounts => Set<BankAccountCopy>();
+    public DbSet<LedgerBalance> LedgerBalances => Set<LedgerBalance>();
+    public DbSet<JournalEntryMark> JournalEntries => Set<JournalEntryMark>();
+    public DbSet<OpenItemRow> OpenItems => Set<OpenItemRow>();
+    public DbSet<SettlementRow> Settlements => Set<SettlementRow>();
+    public DbSet<PayrollRunCopy> PayrollRuns => Set<PayrollRunCopy>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());

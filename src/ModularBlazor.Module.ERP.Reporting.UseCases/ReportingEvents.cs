@@ -21,6 +21,22 @@ public static class ReportingEvents
     /// <summary>Sales' orders: the customer of a delivery (R1).</summary>
     public const string SalesOrderChanged = "erp-sales.order-changed.v1";
 
+    /// <summary>Finance's bank accounts: which ledger account holds each one's balance (R2).</summary>
+    public const string BankAccountChanged = "erp-finance.bank-account-changed.v1";
+
+    /// <summary>Finance's posted journal entries: running totals per ledger account, so the bank balance (R2).</summary>
+    public const string JournalPosted = "erp-finance.journal-posted.v1";
+
+    /// <summary>Finance's posted bills and debit notes: what is owed to suppliers and when (R2).</summary>
+    public const string PurchasePosted = "erp-finance.purchase-posted.v1";
+
+    /// <summary>Finance's posted receipts and payments: what they settled (R2).</summary>
+    public const string TreasuryPosted = "erp-finance.treasury-posted.v1";
+
+    /// <summary>Payroll's request to book a run: the run's date and net pay due (R2). Other modules' posting requests are not read.</summary>
+    public const string PayrollPostingRequested = "erp-payroll.posting-requested.v1";
+
     /// <summary>The patterns this module handles (the manifest's <c>Subscriptions</c>).</summary>
-    public static IReadOnlyList<string> Subscriptions { get; } = [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged];
+    public static IReadOnlyList<string> Subscriptions { get; } = 
+        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested];
 }

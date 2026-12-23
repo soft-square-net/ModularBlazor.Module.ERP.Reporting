@@ -5,6 +5,7 @@ using soft.square.net.WebApi.Contracts.Messaging;
 using ModularBlazor.Module.ERP.Reporting.Infrastructure;
 using ModularBlazor.Module.ERP.Reporting.UseCases;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Companies;
+using ModularBlazor.Module.ERP.Reporting.UseCases.Cash;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Sales;
 
 namespace ModularBlazor.Module.ERP.Reporting.Web.Configurations;
@@ -18,6 +19,7 @@ public static class ServiceConfigs
         services.AddScoped<CompanyDirectory>();
         services.AddScoped<CompanyAccess>();
         services.AddScoped<SalesReportService>();
+        services.AddScoped<CashFlowService>();
         services.TryAddSingleton(TimeProvider.System);
 
         // Integration event handlers, by pattern; the same patterns are the manifest's Subscriptions.
@@ -27,6 +29,13 @@ public static class ServiceConfigs
         services.AddIntegrationHandler<OrderDeliveryHandler>(ReportingEvents.OrderDelivery);
         services.AddIntegrationHandler<StockPostedHandler>(ReportingEvents.StockPosted);
         services.AddIntegrationHandler<OrderChangedHandler>(ReportingEvents.SalesOrderChanged);
+        // R2: the cash flow forecast. SalesDueHandler reads the same event as SalesPostedHandler (the platform runs every handler whose pattern matches).
+        services.AddIntegrationHandler<BankAccountChangedHandler>(ReportingEvents.BankAccountChanged);
+        services.AddIntegrationHandler<JournalPostedHandler>(ReportingEvents.JournalPosted);
+        services.AddIntegrationHandler<SalesDueHandler>(ReportingEvents.SalesPosted);
+        services.AddIntegrationHandler<PurchaseDueHandler>(ReportingEvents.PurchasePosted);
+        services.AddIntegrationHandler<TreasuryPostedHandler>(ReportingEvents.TreasuryPosted);
+        services.AddIntegrationHandler<PayrollPostingHandler>(ReportingEvents.PayrollPostingRequested);
 
         services.AddMediatorSourceGen();
         return services;

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ModularBlazor.Module.ERP.Reporting.Core;
+using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
 
@@ -90,5 +91,92 @@ public sealed class ItemCopyConfiguration : IEntityTypeConfiguration<ItemCopy>
         item.Property(i => i.NameEn).HasMaxLength(Rules.NameMaxLength);
         item.Property(i => i.NameAr).HasMaxLength(Rules.NameMaxLength);
         item.HasIndex(i => new { i.TenantId, i.Code }).IsUnique();
+    }
+}
+
+public sealed class BankAccountCopyConfiguration : IEntityTypeConfiguration<BankAccountCopy>
+{
+    public void Configure(EntityTypeBuilder<BankAccountCopy> bank)
+    {
+        bank.ToTable("bank_accounts");
+        bank.Property(b => b.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        bank.Property(b => b.Code).HasMaxLength(Rules.CodeMaxLength);
+        bank.Property(b => b.NameEn).HasMaxLength(Rules.NameMaxLength);
+        bank.Property(b => b.NameAr).HasMaxLength(Rules.NameMaxLength);
+        bank.Property(b => b.LedgerAccount).HasMaxLength(Rules.CodeMaxLength);
+        bank.HasIndex(b => new { b.TenantId, b.CompanyCode, b.Code }).IsUnique();
+    }
+}
+
+public sealed class LedgerBalanceConfiguration : IEntityTypeConfiguration<LedgerBalance>
+{
+    public void Configure(EntityTypeBuilder<LedgerBalance> balance)
+    {
+        balance.ToTable("ledger_balances");
+        balance.Property(b => b.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        balance.Property(b => b.Account).HasMaxLength(Rules.CodeMaxLength);
+        balance.Property(b => b.Debit).HasPrecision(19, 4);
+        balance.Property(b => b.Credit).HasPrecision(19, 4);
+        balance.Ignore(b => b.Balance);
+        balance.HasIndex(b => new { b.TenantId, b.CompanyCode, b.Account }).IsUnique();
+    }
+}
+
+public sealed class JournalEntryMarkConfiguration : IEntityTypeConfiguration<JournalEntryMark>
+{
+    public void Configure(EntityTypeBuilder<JournalEntryMark> mark)
+    {
+        mark.ToTable("journal_entries");
+        mark.Property(m => m.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        mark.Property(m => m.Number).HasMaxLength(Rules.NumberMaxLength);
+        // The same entry twice is added to the totals once.
+        mark.HasIndex(m => new { m.TenantId, m.CompanyCode, m.Number }).IsUnique();
+    }
+}
+
+public sealed class OpenItemRowConfiguration : IEntityTypeConfiguration<OpenItemRow>
+{
+    public void Configure(EntityTypeBuilder<OpenItemRow> row)
+    {
+        row.ToTable("open_items");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.Side).HasMaxLength(Rules.CodeMaxLength);
+        row.Property(r => r.Kind).HasMaxLength(Rules.CodeMaxLength);
+        row.Property(r => r.Number).HasMaxLength(Rules.NumberMaxLength);
+        row.Property(r => r.PartyCode).HasMaxLength(Rules.CodeMaxLength);
+        row.Property(r => r.PartyNameEn).HasMaxLength(Rules.NameMaxLength);
+        row.Property(r => r.PartyNameAr).HasMaxLength(Rules.NameMaxLength);
+        row.Property(r => r.Currency).HasMaxLength(3);
+        row.Property(r => r.OriginalNumber).HasMaxLength(Rules.NumberMaxLength);
+        row.Property(r => r.Gross).HasPrecision(19, 4);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Kind, r.Number }).IsUnique();
+    }
+}
+
+public sealed class SettlementRowConfiguration : IEntityTypeConfiguration<SettlementRow>
+{
+    public void Configure(EntityTypeBuilder<SettlementRow> row)
+    {
+        row.ToTable("settlements");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.TreasuryNumber).HasMaxLength(Rules.NumberMaxLength);
+        row.Property(r => r.Side).HasMaxLength(Rules.CodeMaxLength);
+        row.Property(r => r.DocumentNumber).HasMaxLength(Rules.NumberMaxLength);
+        row.Property(r => r.Amount).HasPrecision(19, 4);
+        // The same receipt or payment twice settles once.
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Side, r.TreasuryNumber, r.DocumentNumber }).IsUnique();
+    }
+}
+
+public sealed class PayrollRunCopyConfiguration : IEntityTypeConfiguration<PayrollRunCopy>
+{
+    public void Configure(EntityTypeBuilder<PayrollRunCopy> run)
+    {
+        run.ToTable("payroll_runs");
+        run.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        run.Property(r => r.DocumentId).HasMaxLength(Rules.NumberMaxLength);
+        run.Property(r => r.Currency).HasMaxLength(3);
+        run.Property(r => r.NetPay).HasPrecision(19, 4);
+        run.HasIndex(r => new { r.TenantId, r.CompanyCode, r.DocumentId }).IsUnique();
     }
 }

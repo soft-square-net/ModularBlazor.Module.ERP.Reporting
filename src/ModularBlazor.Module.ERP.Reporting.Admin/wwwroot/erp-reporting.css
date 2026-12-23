@@ -19,3 +19,4 @@
 .rp-totals dd { margin: 0; }
 .rp-links { display: flex; flex-wrap: wrap; gap: 12px; }
 .rp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.rp-warn { color: var(--mud-palette-error); font-weight: 600; }

@@ -2,8 +2,8 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Reporting",
-    "description": "ERP Reporting: reports across the other ERP modules, built from this module's own copies of their events. It owns no business data and publishes no events. R1: sales by customer, item and month, with an Excel file.",
-    "version": "0.2.0"
+    "description": "ERP Reporting: reports across the other ERP modules, built from this module's own copies of their events. It owns no business data and publishes no events. R1: sales by customer, item and month, with an Excel file. R2: the 13-week cash flow forecast, with an Excel file.",
+    "version": "0.3.0"
   },
   "servers": [
     {
@@ -154,10 +154,315 @@
           }
         }
       }
+    },
+    "/api/erp-reporting/cash-flow/{company}": {
+      "get": {
+        "tags": [
+          "Reporting"
+        ],
+        "operationId": "Reporting_GetCashFlow",
+        "parameters": [
+          {
+            "name": "company",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/erp-reporting/cash-flow/{company}/export": {
+      "get": {
+        "tags": [
+          "Reporting"
+        ],
+        "operationId": "Reporting_ExportCashFlow",
+        "parameters": [
+          {
+            "name": "company",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "arabic",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDto"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "CashFlowDto": {
+        "required": [
+          "companyCode",
+          "currency",
+          "asOf",
+          "horizonEnd",
+          "openingBalance",
+          "bankAccounts",
+          "overdue",
+          "weeks",
+          "totals",
+          "lowestBalance",
+          "lowestWeek",
+          "lowestIsNegative",
+          "otherCurrencyDocuments",
+          "otherCurrencyPayrollRuns",
+          "laterDocuments",
+          "laterReceipts",
+          "laterPayments",
+          "projectedPayrollMonths",
+          "projectedPayrollAmount",
+          "projectedFromRun",
+          "generatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "companyCode": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
+          "horizonEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "openingBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "bankAccounts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdue": {
+            "$ref": "#/components/schemas/CashOverdueDto"
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashWeekDto"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/CashTotalsDto"
+          },
+          "lowestBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "lowestWeek": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lowestIsNegative": {
+            "type": "boolean"
+          },
+          "otherCurrencyDocuments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "otherCurrencyPayrollRuns": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "laterDocuments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "laterReceipts": {
+            "type": "number",
+            "format": "double"
+          },
+          "laterPayments": {
+            "type": "number",
+            "format": "double"
+          },
+          "projectedPayrollMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "projectedPayrollAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "projectedFromRun": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CashOverdueDto": {
+        "required": [
+          "receipts",
+          "payments",
+          "receiptDocuments",
+          "paymentDocuments"
+        ],
+        "type": "object",
+        "properties": {
+          "receipts": {
+            "type": "number",
+            "format": "double"
+          },
+          "payments": {
+            "type": "number",
+            "format": "double"
+          },
+          "receiptDocuments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "paymentDocuments": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CashTotalsDto": {
+        "required": [
+          "receipts",
+          "payments",
+          "payroll",
+          "net",
+          "closingBalance"
+        ],
+        "type": "object",
+        "properties": {
+          "receipts": {
+            "type": "number",
+            "format": "double"
+          },
+          "payments": {
+            "type": "number",
+            "format": "double"
+          },
+          "payroll": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "closingBalance": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "CashWeekDto": {
+        "required": [
+          "number",
+          "from",
+          "to",
+          "receipts",
+          "payments",
+          "payroll",
+          "net",
+          "closingBalance",
+          "payrollProjected"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "receipts": {
+            "type": "number",
+            "format": "double"
+          },
+          "payments": {
+            "type": "number",
+            "format": "double"
+          },
+          "payroll": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "closingBalance": {
+            "type": "number",
+            "format": "double"
+          },
+          "payrollProjected": {
+            "type": "boolean"
+          }
+        }
+      },
       "DashboardDto": {
         "required": [
           "companyCode",

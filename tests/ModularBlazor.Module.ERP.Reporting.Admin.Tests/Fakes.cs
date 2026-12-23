@@ -68,6 +68,20 @@ public sealed class FakeApi : HttpMessageHandler
               "otherCurrencyDocuments": 2, "unassignedCostLines": 3, "generatedAt": "2027-03-15T09:00:00+00:00"
             }
             """,
+        ["/api/erp-reporting/cash-flow/HQ"] = """
+            {
+              "companyCode": "HQ", "currency": "EGP", "asOf": "2027-06-15", "horizonEnd": "2027-09-13", "openingBalance": 10000, "bankAccounts": 1,
+              "overdue": { "receipts": 300, "payments": 80, "receiptDocuments": 2, "paymentDocuments": 1 },
+              "weeks": [ { "number": 1, "from": "2027-06-15", "to": "2027-06-21", "receipts": 1200.5, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false },{ "number": 2, "from": "2027-06-22", "to": "2027-06-28", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": -250.75, "payrollProjected": false },{ "number": 3, "from": "2027-06-29", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 900, "net": 0, "closingBalance": 1000, "payrollProjected": true },{ "number": 4, "from": "2027-06-01", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false },{ "number": 5, "from": "2027-06-01", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false },{ "number": 6, "from": "2027-06-01", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false },{ "number": 7, "from": "2027-06-01", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false },{ "number": 8, "from": "2027-06-01", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false },{ "number": 9, "from": "2027-06-01", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false },{ "number": 10, "from": "2027-06-01", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false },{ "number": 11, "from": "2027-06-01", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false },{ "number": 12, "from": "2027-06-01", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false },{ "number": 13, "from": "2027-06-01", "to": "2027-06-01", "receipts": 0, "payments": 0, "payroll": 0, "net": 0, "closingBalance": 1000, "payrollProjected": false } ],
+              "totals": { "receipts": 1200.5, "payments": 0, "payroll": 900, "net": 300.5, "closingBalance": 1000 },
+              "lowestBalance": -250.75, "lowestWeek": 2, "lowestIsNegative": true,
+              "otherCurrencyDocuments": 4, "otherCurrencyPayrollRuns": 1, "laterDocuments": 5, "laterReceipts": 10, "laterPayments": 20,
+              "projectedPayrollMonths": 2, "projectedPayrollAmount": 900, "projectedFromRun": "HQ-2027-06", "generatedAt": "2027-06-15T09:00:00+00:00"
+            }
+            """,
+        ["/api/erp-reporting/cash-flow/HQ/export"] = """
+            { "fileName": "cash-flow-HQ.xlsx", "content": "UEs=" }
+            """,
         ["/api/erp-reporting/sales/HQ/export"] = """
             { "fileName": "sales-HQ-customer.xlsx", "content": "UEs=" }
             """,

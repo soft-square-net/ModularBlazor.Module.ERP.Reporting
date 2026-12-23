@@ -23,6 +23,7 @@ public sealed class DashboardPageTests : ReportingTestContext
         page.Find("#rp-generated").TextContent.ShouldBe("2027-03-15 09:00 UTC");
         page.Find("#rp-empty").TextContent.ShouldContain("No dashboard figures yet");
         page.Find("#rp-link-sales").GetAttribute("href").ShouldBe("erp-reporting/sales");
+        page.Find("#rp-link-cash").GetAttribute("href").ShouldBe("erp-reporting/cash-flow");
         page.FindAll("#rp-tiles").Count.ShouldBe(0);
     });
 

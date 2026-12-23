@@ -1,0 +1,153 @@
+@page "/erp-reporting/cash-flow"
+@inherits ReportingPageBase
+@using System.Globalization
+@using System.Net.Http.Json
+
+@* The 13-week cash flow forecast: opening bank balance, then for each week the receipts and payments of open invoices and bills by due date and the payroll, with the
+   running balance. The weeks are a MudTail data table (the overdue row first); the filters, the summary and the notes are plain markup (MudTail has no form component
+   yet). There is no chart in this slice. *@
+
+<PageHeader Title="@L["Cash flow forecast"]" />
+
+<div class="mud-container rp-page">
+  <header class="rp-header">
+    <label class="rp-field">@L["Company"]
+      <select id="rp-company" class="mud-input-slot" value="@_company" @onchange="ChooseCompanyAsync" disabled="@Busy">
+        @foreach (var c in _companies)
+        {
+          <option value="@c.Code">@($"{c.Code} - {Name(c.NameEn, c.NameAr)}")</option>
+        }
+      </select>
+    </label>
+    <form class="rp-filters" id="rp-filter" @onsubmit="LoadAsync" @onsubmit:preventDefault>
+      <label class="rp-field">@L["As of"]<input id="rp-c-asof" type="date" class="mud-input-slot" dir="ltr" @bind="_asOf" /></label>
+      <button type="submit" id="rp-c-go" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@(Busy || _company.Length == 0)">@L["Show"]</button>
+    </form>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 rp-error" role="alert">@Error</p>
+  }
+
+  @if (_report is { } r)
+  {
+    <section class="mud-paper mud-elevation-2 rp-card" id="rp-cash-card">
+      <h2 class="mud-typography mud-typography-h6">@L["Cash flow forecast"] (@r.Currency)</h2>
+      <p class="mud-typography mud-typography-body2 rp-muted" id="rp-period" dir="ltr">@Day(r.AsOf) .. @Day(r.HorizonEnd)</p>
+      <dl class="rp-totals" id="rp-summary">
+        <div><dt>@L["Opening balance"]</dt><dd id="rp-opening">@CashRowView.Money(r.OpeningBalance)</dd></div>
+        <div class="@(r.LowestIsNegative ? "rp-warn" : null)" id="rp-lowest-box"><dt>@L["Lowest balance"]</dt><dd id="rp-lowest">@CashRowView.Money(r.LowestBalance)</dd></div>
+        <div><dt>@L["Week"]</dt><dd id="rp-lowest-week">@r.LowestWeek</dd></div>
+      </dl>
+      @if (r.LowestIsNegative)
+      {
+        <p class="mud-typography mud-typography-body2 rp-warn" id="rp-negative" role="alert">@L["The balance goes below zero in week {0}.", r.LowestWeek]</p>
+      }
+      <MudTailDataTable @ref="_table" Columns="Columns" EmptyText="@L["No figures."]" />
+      <dl class="rp-totals" id="rp-totals">
+        <div><dt>@L["Total"]</dt><dd></dd></div>
+        <div><dt>@L["Receipts"]</dt><dd id="rp-t-receipts">@CashRowView.Money(r.Totals.Receipts)</dd></div>
+        <div><dt>@L["Payments"]</dt><dd id="rp-t-payments">@CashRowView.Money(r.Totals.Payments)</dd></div>
+        <div><dt>@L["Payroll"]</dt><dd id="rp-t-payroll">@CashRowView.Money(r.Totals.Payroll)</dd></div>
+        <div><dt>@L["Net"]</dt><dd id="rp-t-net">@CashRowView.Money(r.Totals.Net)</dd></div>
+        <div><dt>@L["Closing balance"]</dt><dd id="rp-t-closing">@CashRowView.Money(r.Totals.ClosingBalance)</dd></div>
+      </dl>
+      <div id="rp-notes">
+        @if (r.BankAccounts == 0)
+        {
+          <p class="mud-typography mud-typography-body2 rp-muted" id="rp-n-banks">@L["No active bank account is known, so the opening balance is 0."]</p>
+        }
+        <p class="mud-typography mud-typography-body2 rp-muted" id="rp-n-opening">@L["The opening balance is the bank balance when this was made, whatever the as-of date."]</p>
+        @if (r.Overdue.ReceiptDocuments + r.Overdue.PaymentDocuments > 0)
+        {
+          <p class="mud-typography mud-typography-body2 rp-muted" id="rp-n-overdue">@L["{0} overdue documents are counted in week 1.", r.Overdue.ReceiptDocuments + r.Overdue.PaymentDocuments]</p>
+        }
+        @if (r.ProjectedPayrollMonths > 0)
+        {
+          <p class="mud-typography mud-typography-body2 rp-muted" id="rp-n-projected">@L["Payroll for {0} month ends is projected from the latest known run ({1}); it is an assumption.", r.ProjectedPayrollMonths, r.ProjectedFromRun ?? ""]</p>
+        }
+        @if (r.LaterDocuments > 0)
+        {
+          <p class="mud-typography mud-typography-body2 rp-muted" id="rp-n-later">@L["{0} documents are due after the 13 weeks and are not in the table.", r.LaterDocuments]</p>
+        }
+        @if (r.OtherCurrencyDocuments > 0)
+        {
+          <p class="mud-typography mud-typography-body2 rp-muted" id="rp-n-other">@L["{0} documents in other currencies are left out.", r.OtherCurrencyDocuments]</p>
+        }
+        @if (r.OtherCurrencyPayrollRuns > 0)
+        {
+          <p class="mud-typography mud-typography-body2 rp-muted" id="rp-n-other-payroll">@L["{0} payroll runs in other currencies are left out.", r.OtherCurrencyPayrollRuns]</p>
+        }
+      </div>
+      <ExportButton About="@($"{_company}|{_asOf}")" Export="@((client, arabic) => client.ExportCashFlowAsync(_company, ToDay(_asOf), arabic))" />
+    </section>
+  }
+</div>
+
+@code {
+  private sealed record Company(string Code, string NameEn, string NameAr);
+
+  private List<Company> _companies = [];
+  private string _company = "";
+  private DateTime? _asOf;
+  private CashFlowDto? _report;
+  private MudTailDataTable? _table;
+  private List<object>? _rows;
+
+  private IReadOnlyList<object> Columns =>
+  [
+    new { key = "week", title = L["Week"].Value, width = "110px" },
+    new { key = "period", title = L["Period"].Value },
+    new { key = "receipts", title = L["Receipts"].Value, width = "130px" },
+    new { key = "payments", title = L["Payments"].Value, width = "130px" },
+    new { key = "payroll", title = L["Payroll"].Value, width = "130px" },
+    new { key = "net", title = L["Net"].Value, width = "130px" },
+    new { key = "closing", title = L["Closing balance"].Value, width = "140px" },
+  ];
+
+  private static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+  private static DateOnly? ToDay(DateTime? d) => d is { } v ? DateOnly.FromDateTime(v) : null;
+
+  private List<object> BuildRows(CashFlowDto r) =>
+  [
+    CashRowView.OfOverdue(r.Overdue, L["Overdue (counted in week 1)"].Value),
+    .. r.Weeks.Select(w => (object)CashRowView.Of(w, L["{0} (payroll projected)", w.Number].Value)),
+  ];
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender)
+    {
+      await RunAsync(async () =>
+      {
+        _companies = await HttpClients.CreateClient(HttpClientNames.WebApi).GetFromJsonAsync<List<Company>>("api/erp-masterdata/companies") ?? [];
+        _company = _companies.FirstOrDefault()?.Code ?? "";
+      });
+      await LoadAsync();
+    }
+    if (_rows is { } rows && _table is not null)
+    {
+      _rows = null;
+      await _table.SetDataAsync(rows);
+    }
+  }
+
+  private async Task ChooseCompanyAsync(ChangeEventArgs e)
+  {
+    _company = e.Value?.ToString() ?? "";
+    await LoadAsync();
+  }
+
+  private async Task LoadAsync()
+  {
+    if (_company.Length == 0) return;
+    await RunAsync(async () =>
+    {
+      var r = await Api.GetCashFlowAsync(_company, ToDay(_asOf));
+      _report = r;
+      _rows = BuildRows(r);
+    });
+  }
+}
