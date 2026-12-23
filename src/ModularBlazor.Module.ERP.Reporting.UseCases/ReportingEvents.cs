@@ -39,10 +39,13 @@ public static class ReportingEvents
     /// <summary>Payroll's booked runs, totalled per department: gross, employer insurance, net and headcount, never a person's pay (R3).</summary>
     public const string PayrollRunPosted = "erp-payroll.run-posted.v1";
 
+    /// <summary>FixedAssets' booked depreciation runs, totalled per asset class, never an asset's own figures (phase 11).</summary>
+    public const string DepreciationPosted = "erp-fixedassets.depreciation-posted.v1";
+
     /// <summary>CRM's opportunities: the open pipeline, its amount and weighted amount (R4).</summary>
     public const string OpportunityChanged = "erp-crm.opportunity-changed.v1";
 
     /// <summary>The patterns this module handles (the manifest's <c>Subscriptions</c>).</summary>
     public static IReadOnlyList<string> Subscriptions { get; } = 
-        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested, PayrollRunPosted, OpportunityChanged];
+        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested, PayrollRunPosted, OpportunityChanged, DepreciationPosted];
 }

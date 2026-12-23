@@ -43,6 +43,7 @@ public static class ServiceConfigs
         services.AddIntegrationHandler<PayrollPostingHandler>(ReportingEvents.PayrollPostingRequested);
         // R3: payroll cost per department.
         services.AddIntegrationHandler<RunPostedHandler>(ReportingEvents.PayrollRunPosted);
+        services.AddIntegrationHandler<UseCases.Depreciation.DepreciationPostedHandler>(ReportingEvents.DepreciationPosted);
         // R4: the dashboard's pipeline tile.
         services.AddIntegrationHandler<OpportunityChangedHandler>(ReportingEvents.OpportunityChanged);
 

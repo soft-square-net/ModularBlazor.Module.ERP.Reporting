@@ -10,7 +10,6 @@
   "not found.": "not found.",
   "someone changed it meanwhile. Reload and try again.": "someone changed it meanwhile. Reload and try again.",
   "The gateway is not reachable ({0}).": "The gateway is not reachable ({0}).",
-  "No dashboard figures yet": "No dashboard figures yet",
   "Reports": "Reports",
   "Sales by customer and item": "Sales by customer and item",
   "Sales by customer": "Sales by customer",
@@ -74,5 +73,6 @@
   "{0} months of runs in other currencies are left out.": "{0} months of runs in other currencies are left out.",
   "These are totals per department. A department of one person shows that person's pay.": "These are totals per department. A department of one person shows that person's pay.",
   "No data yet": "No data yet",
-  "Each figure opens the screen of the module it comes from; that screen needs your permission there.": "Each figure opens the screen of the module it comes from; that screen needs your permission there."
+  "Each figure opens the screen of the module it comes from; that screen needs your permission there.": "Each figure opens the screen of the module it comes from; that screen needs your permission there.",
+  "No dashboard figures yet, or none that your access lets you see": "No dashboard figures yet, or none that your access lets you see"
 }

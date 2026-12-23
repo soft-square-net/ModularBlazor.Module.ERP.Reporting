@@ -19,4 +19,7 @@ public sealed class CompanyAccess(CompanyDirectory companies, IAccessScopes acce
             return Result<CompanyCopy>.Forbidden($"You do not have {permission} for company {company.Value.Code}.");
         return company;
     }
+
+    /// <summary>Whether the caller holds the permission for the company (a tenant-wide grant counts). Does not check that the company exists.</summary>
+    public Task<bool> HoldsAsync(string permission, string companyCode, CancellationToken ct) => access.HasPermissionAsync(permission, [Scope(companyCode)], ct);
 }

@@ -6,7 +6,7 @@ using ModularBlazor.Module.ERP.Reporting.UseCases.Dashboard;
 
 namespace ModularBlazor.Module.ERP.Reporting.UnitTests;
 
-/// <summary>The dashboard's seven tiles from rows in memory: the figures, the "no data yet" state, other currencies, and the copies' version and value rules.</summary>
+/// <summary>The dashboard's eight tiles from rows in memory: the figures, the "no data yet" state, other currencies, and the copies' version and value rules.</summary>
 public sealed class DashboardTilesRules
 {
     private static readonly DateTimeOffset Now = new(2027, 6, 15, 9, 0, 0, TimeSpan.Zero);
@@ -15,8 +15,8 @@ public sealed class DashboardTilesRules
     private static DashboardInputs Inputs(
         IEnumerable<BankAccountCopy>? banks = null, IEnumerable<LedgerBalance>? balances = null, IEnumerable<OpenItemRow>? items = null, IEnumerable<SettlementRow>? settlements = null,
         bool anySales = false, IEnumerable<SaleRow>? monthSales = null, IEnumerable<DeliveryCostRow>? costs = null, IEnumerable<StockDocumentCopy>? stock = null,
-        IEnumerable<PayrollCostRow>? payroll = null, IEnumerable<OpportunityCopy>? opportunities = null) =>
-        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []]);
+        IEnumerable<PayrollCostRow>? payroll = null, IEnumerable<OpportunityCopy>? opportunities = null, IEnumerable<Core.DepreciationAggregate.DepreciationRow>? depreciation = null) =>
+        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []]);
 
     private static DashboardTileDto Tile(DashboardInputs i, string code) => DashboardTiles.Build("HQ", "EGP", Now, i).Single(t => t.Code == code);
 
@@ -40,8 +40,30 @@ public sealed class DashboardTilesRules
         tiles.ToDictionary(t => t.Code, t => t.DrillTo).ShouldBe(new Dictionary<string, string?>
         {
             ["cash"] = "erp-reporting/cash-flow", ["receivables"] = "erp-finance/ageing", ["payables"] = "erp-finance/ageing", ["sales"] = "erp-reporting/sales",
-            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities"
+            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports"
         });
+    }
+
+    private static Core.DepreciationAggregate.DepreciationRow Dep(int year, int month, string cls, decimal amount, string currency = "EGP") =>
+        Core.DepreciationAggregate.DepreciationRow.Create("HQ", year, month, cls, currency, 1, amount, "JV-1", 1);
+
+    [Fact]
+    public void DepreciationIsTheLatestBookedMonthWithTheYearToDate()
+    {
+        var tile = Tile(Inputs(depreciation: [Dep(2027, 1, "VEH", 1000m), Dep(2027, 1, "IT", 1000m), Dep(2027, 5, "VEH", 1000m), Dep(2027, 5, "IT", 500m), Dep(2026, 12, "VEH", 700m)]), "depreciation");
+
+        (tile.HasData, tile.Value).ShouldBe((true, "1,500.00 EGP"));
+        tile.DetailEn.ShouldBe("2027-05, 2 class(es); 2027 to date 3,500.00 EGP");
+        tile.DetailAr.ShouldNotBeNull().ShouldContain("2027-05");
+    }
+
+    [Fact]
+    public void DepreciationLeavesOutAnotherCurrencyAndAMonthSetToZero()
+    {
+        var tile = Tile(Inputs(depreciation: [Dep(2027, 4, "VEH", 1000m), Dep(2027, 5, "VEH", 0m), Dep(2027, 6, "VEH", 9000m, "USD")]), "depreciation");
+
+        (tile.HasData, tile.Value).ShouldBe((true, "1,000.00 EGP"));
+        tile.DetailEn.ShouldStartWith("2027-04");
     }
 
     [Fact]

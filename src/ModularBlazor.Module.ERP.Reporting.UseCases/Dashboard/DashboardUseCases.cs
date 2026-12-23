@@ -1,6 +1,7 @@
 using System.Globalization;
 using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.DepreciationAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
@@ -16,16 +17,16 @@ namespace ModularBlazor.Module.ERP.Reporting.UseCases.Dashboard;
 /// </summary>
 public sealed record DashboardTileDto(string Code, string TitleEn, string TitleAr, string Value, string? DrillTo, bool HasData, string? DetailEn, string? DetailAr);
 
-/// <summary>The owner dashboard of a company, in the company's currency: seven tiles, in the order of <see cref="DashboardTiles.Codes"/>.</summary>
+/// <summary>The owner dashboard of a company, in the company's currency: up to eight tiles, in the order of <see cref="DashboardTiles.Codes"/>: only those the user may see in their source module (<see cref="DashboardTiles.SourcePermissions"/>).</summary>
 public sealed record DashboardDto(string CompanyCode, string NameEn, string NameAr, string BaseCurrency, DateTimeOffset GeneratedAt, IReadOnlyList<DashboardTileDto> Tiles);
 
 /// <summary>What the tiles are made from: the module's own rows of one company.</summary>
 public sealed record DashboardInputs(
     IReadOnlyList<BankAccountCopy> Banks, IReadOnlyList<LedgerBalance> Balances, IReadOnlyList<OpenItemRow> Items, IReadOnlyList<SettlementRow> Settlements,
     bool AnySales, IReadOnlyList<SaleRow> MonthSales, IReadOnlyList<DeliveryCostRow> Costs, IReadOnlyList<StockDocumentCopy> StockDocuments,
-    IReadOnlyList<PayrollCostRow> PayrollRows, IReadOnlyList<OpportunityCopy> Opportunities);
+    IReadOnlyList<PayrollCostRow> PayrollRows, IReadOnlyList<OpportunityCopy> Opportunities, IReadOnlyList<DepreciationRow> Depreciation);
 
-/// <summary>The seven tiles from the module's own rows. Pure, so it is tested without a database. Money is shown to two decimals in the company's currency.</summary>
+/// <summary>The eight tiles from the module's own rows. Pure, so it is tested without a database. Money is shown to two decimals in the company's currency.</summary>
 public static class DashboardTiles
 {
     public const string Cash = "cash";
@@ -35,8 +36,19 @@ public static class DashboardTiles
     public const string Stock = "stock";
     public const string Payroll = "payroll";
     public const string Pipeline = "pipeline";
+    public const string Depreciation = "depreciation";
 
-    public static IReadOnlyList<string> Codes { get; } = [Cash, Receivables, Payables, Sales, Stock, Payroll, Pipeline];
+    /// <summary>
+    /// The permission a tile's source module asks for the same figures (phase 11, H4). The dashboard shows a tile only to a user who holds it for the company too, so the card
+    /// is never a way to see a figure the module's own screen would refuse. Reporting's own read permission is checked first, for the whole dashboard.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> SourcePermissions { get; } = new Dictionary<string, string>
+    {
+        [Cash] = "erp-finance.bank.read", [Receivables] = "erp-finance.sales.read", [Payables] = "erp-finance.purchases.read", [Sales] = "erp-sales.orders.read",
+        [Stock] = "erp-inventory.stock.read", [Payroll] = "erp-payroll.run.read", [Pipeline] = "erp-crm.opportunity.read", [Depreciation] = "erp-fixedassets.runs.read"
+    };
+
+    public static IReadOnlyList<string> Codes { get; } = [Cash, Receivables, Payables, Sales, Stock, Payroll, Pipeline, Depreciation];
 
     public const string NoValue = "-";
 
@@ -55,7 +67,7 @@ public static class DashboardTiles
         return
         [
             CashTile(currency, i), OpenTile(true, currency, today, flows, otherDocs, i), OpenTile(false, currency, today, flows, otherDocs, i), SalesTile(company, currency, now, today, i),
-            StockTile(currency, i), PayrollTile(currency, i), PipelineTile(currency, i)
+            StockTile(currency, i), PayrollTile(currency, i), PipelineTile(currency, i), DepreciationTile(currency, today, i)
         ];
     }
 
@@ -134,6 +146,22 @@ public static class DashboardTiles
             $"{month}, {Count(heads)} employee(s)", $"{month}، {Count(heads)} موظف");
     }
 
+    /// <summary>The latest month with depreciation from a booked run, and the year to date. Totals per asset class only, so no asset's figures are here.</summary>
+    private static DashboardTileDto DepreciationTile(string currency, DateOnly today, DashboardInputs i)
+    {
+        const string drill = "erp-fixedassets/reports";
+        var months = i.Depreciation.Where(r => string.Equals(r.Currency, currency, StringComparison.OrdinalIgnoreCase)).GroupBy(r => r.Year * 12 + r.Month)
+            .Where(g => g.Sum(r => r.Amount) != 0m).OrderBy(g => g.Key).ToList();
+        if (months.Count == 0) return None(Depreciation, "Depreciation", "الإهلاك", drill, "No booked depreciation run has arrived yet.", "لم تصل بعد دورة إهلاك مرحَّلة.");
+        var latest = months[^1];
+        var first = latest.First();
+        var month = $"{first.Year:0000}-{first.Month:00}";
+        var classes = latest.Count(r => r.Amount != 0m);
+        var thisYear = months.Where(g => g.First().Year == today.Year).Sum(g => g.Sum(r => r.Amount));
+        return new(Depreciation, "Depreciation", "الإهلاك", Money(latest.Sum(r => r.Amount), currency), drill, true,
+            $"{month}, {Count(classes)} class(es); {today.Year} to date {Money(thisYear, currency)}", $"{month}، {Count(classes)} فئة؛ {today.Year} حتى الآن {Money(thisYear, currency)}");
+    }
+
     private static DashboardTileDto PipelineTile(string currency, DashboardInputs i)
     {
         const string drill = "erp-crm/opportunities";
@@ -154,11 +182,11 @@ public static class DashboardTiles
 
 public sealed record GetDashboardQuery(string Company) : IQuery<Result<DashboardDto>>;
 
-/// <summary>Reads the company's rows and builds the dashboard. The caller needs <c>erp-reporting.read</c> for the company; every tile is then shown.</summary>
+/// <summary>Reads the company's rows and builds the dashboard. The caller needs <c>erp-reporting.read</c> for the company; a tile is then shown only if the caller holds its source module's read permission for the company too.</summary>
 public sealed class DashboardService(
     CompanyAccess companies, IReadRepository<BankAccountCopy> banks, IReadRepository<LedgerBalance> balances, IReadRepository<OpenItemRow> items, IReadRepository<SettlementRow> settlements,
     IReadRepository<SaleRow> sales, IReadRepository<DeliveryCostRow> costs, IReadRepository<StockDocumentCopy> stockDocuments, IReadRepository<PayrollCostRow> payroll,
-    IReadRepository<OpportunityCopy> opportunities, TimeProvider clock)
+    IReadRepository<OpportunityCopy> opportunities, IReadRepository<DepreciationRow> depreciation, TimeProvider clock)
 {
     public async Task<Result<DashboardDto>> BuildAsync(string company, CancellationToken ct)
     {
@@ -174,8 +202,12 @@ public sealed class DashboardService(
             await items.ListAsync(new OpenItemsOfCompanySpec(c.Code), ct), await settlements.ListAsync(new SettlementsOfCompanySpec(c.Code), ct),
             await sales.AnyAsync(new SaleRowsOfCompanySpec(c.Code), ct), await sales.ListAsync(new SaleRowsInPeriodSpec(c.Code, new DateOnly(today.Year, today.Month, 1), today), ct),
             await costs.ListAsync(new DeliveryCostRowsOfCompanySpec(c.Code), ct), await stockDocuments.ListAsync(new StockDocumentValuesOfCompanySpec(c.Code), ct),
-            await payroll.ListAsync(new PayrollCostRowsOfCompanyAllSpec(c.Code), ct), await opportunities.ListAsync(new OpportunitiesOfCompanySpec(c.Code), ct));
-        return new DashboardDto(c.Code, c.NameEn, c.NameAr, c.BaseCurrency, now, DashboardTiles.Build(c.Code, c.BaseCurrency, now, inputs));
+            await payroll.ListAsync(new PayrollCostRowsOfCompanyAllSpec(c.Code), ct), await opportunities.ListAsync(new OpportunitiesOfCompanySpec(c.Code), ct),
+            await depreciation.ListAsync(new DepreciationRowsOfCompanySpec(c.Code), ct));
+        var tiles = new List<DashboardTileDto>();
+        foreach (var tile in DashboardTiles.Build(c.Code, c.BaseCurrency, now, inputs))
+            if (!DashboardTiles.SourcePermissions.TryGetValue(tile.Code, out var needed) || await companies.HoldsAsync(needed, c.Code, ct)) tiles.Add(tile);
+        return new DashboardDto(c.Code, c.NameEn, c.NameAr, c.BaseCurrency, now, tiles);
     }
 }
 

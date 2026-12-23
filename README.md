@@ -2,7 +2,7 @@
 
 Reports across the other ERP modules, for the ModularBlazor ERP. See `erp-architecture-plan.md`, phase 8 (slices R0 to R5).
 
-**Status: R4 done (module version 0.5.0).** R0 gave the module, its company copy, the permissions and an empty dashboard. R1 adds the first report, **sales by customer, item and month** (revenue, quantity, cost of goods sold, margin), with an Excel file and a page. R2 adds the **13-week cash flow forecast** (opening bank balance, open invoices and bills by due date, payroll), with an Excel file and a page. R3 adds **payroll cost by department and month** (gross, employer insurance, total cost, employee insurance, tax, deductions, net, headcount), from Payroll's new event, with an Excel file and a page. R4 fills the **owner dashboard** with seven figure cards (cash, receivables, payables, sales this month, stock value, payroll cost, pipeline), each a link to the screen it comes from.
+**Status: phase 11 (module version 0.6.0): the dashboard has an eighth tile, depreciation, from FixedAssets.** R4 done (0.5.0). R0 gave the module, its company copy, the permissions and an empty dashboard. R1 adds the first report, **sales by customer, item and month** (revenue, quantity, cost of goods sold, margin), with an Excel file and a page. R2 adds the **13-week cash flow forecast** (opening bank balance, open invoices and bills by due date, payroll), with an Excel file and a page. R3 adds **payroll cost by department and month** (gross, employer insurance, total cost, employee insurance, tax, deductions, net, headcount), from Payroll's new event, with an Excel file and a page. R4 fills the **owner dashboard** with seven figure cards (cash, receivables, payables, sales this month, stock value, payroll cost, pipeline), each a link to the screen it comes from.
 
 ## What it is
 
@@ -98,7 +98,7 @@ Sales documents in a currency other than the company's base currency are **not s
 
 ## The owner dashboard (R4)
 
-Seven tiles, all in the company's currency, all from this module's own copies (no module's tables are read):
+Eight tiles, all in the company's currency, all from this module's own copies (no module's tables are read):
 
 | Tile | Figure | Drill-down |
 | --- | --- | --- |
@@ -109,8 +109,12 @@ Seven tiles, all in the company's currency, all from this module's own copies (n
 | Stock value | the sum of the values of all stock documents that arrived with a value; the detail line says how many have none yet | `erp-inventory/stock-value` (Inventory's own screen) |
 | Payroll cost | gross plus employer insurance of the latest month that has a booked run, with the month and headcount | `erp-reporting/payroll-cost` |
 | Pipeline | the amount of open opportunities, with the weighted amount and the count | `erp-crm/opportunities` (CRM's own screen) |
+| Depreciation (phase 11) | depreciation of the latest month with a booked run (all asset classes), with the number of classes and the year to date | `erp-fixedassets/reports` (FixedAssets' own screen) |
 
-- **No data is not zero.** A tile says "-" and "No data yet" when its source has never sent anything: no active bank account, no invoice (receivables, sales), no bill (payables), no stock document with a value, no payroll month with people, no opportunity. A tile with data and a zero amount shows 0.00.
+**Depreciation event (phase 11).** `erp-fixedassets.depreciation-posted.v1` (company, year, month, currency, entry number, send number as `Version`, per class: code, number of assets, amount) is kept as one row per (company, month, class) in `depreciation_rows`: totals only, never an asset. A newer send replaces the month in place (a class it leaves out is set to zero), an older or repeated one changes nothing. A month whose total is zero, and another currency, are left out of the tile. Migration `DepreciationRows` for the four engines (PostgreSQL tested).
+
+- **A tile needs its source module's permission too (H4, decided 2026-12-23).** After `erp-reporting.read` for the company, a tile is shown only to a user who also holds the permission its source module asks for the same figures, for that company (a tenant-wide grant, or `erp-finance.*`-style wildcards, count): cash `erp-finance.bank.read`, receivables `erp-finance.sales.read`, payables `erp-finance.purchases.read`, sales `erp-sales.orders.read`, stock `erp-inventory.stock.read`, payroll `erp-payroll.run.read`, pipeline `erp-crm.opportunity.read`, depreciation `erp-fixedassets.runs.read`. A tile the user may not see is left out of the answer (not shown as "No access"), so a user with only Reporting's permission gets an empty list and the page says so. The reports themselves (sales, cash flow, payroll cost) already needed the permission for the company.
+- **No data is not zero.** A tile says "-" and "No data yet" when its source has never sent anything: no booked depreciation run, no active bank account, no invoice (receivables, sales), no bill (payables), no stock document with a value, no payroll month with people, no opportunity. A tile with data and a zero amount shows 0.00.
 - Other-currency documents and opportunities are left out and counted on the detail line.
 - **Stock value caveat:** the value is the sum of what Inventory sent since this module subscribed, so it equals Inventory's own stock value only when every document arrived. Documents held from before R4 have no value until their event is sent again (replay, R5). The tile says how many are missing.
 - Every user with `erp-reporting.read` for the company sees every tile; the drill-down opens another module's screen, which needs the user's own permission there.
@@ -121,7 +125,7 @@ R0 left open whether a user's company grants filter the reports. **Decision: the
 
 ## API
 
-- `GET /api/erp-reporting/dashboard/{company}` (`erp-reporting.read`): the company's code, names, base currency, the time it was made and a list of seven **tiles** (code, English and Arabic title, value as text with the company's currency, a detail line in both languages, `hasData` and the `drillTo` route). An unknown company answers 404; a company the user has no grant for answers 403.
+- `GET /api/erp-reporting/dashboard/{company}` (`erp-reporting.read`): the company's code, names, base currency, the time it was made and a list of eight **tiles** (code, English and Arabic title, value as text with the company's currency, a detail line in both languages, `hasData` and the `drillTo` route). An unknown company answers 404; a company the user has no grant for answers 403.
 - `GET /api/erp-reporting/sales/{company}?from=&to=&group=` (`erp-reporting.read`): sales by `group` = `customer` (default), `item` or `month` for the period (default: the current calendar year up to today; only `to` given: that year's start to it; only `from` given: up to today). Rows (key, names in both languages, revenue, quantity, cost of goods sold, margin, margin percent, null when the revenue is 0), a totals row, the monthly series of the dated figures, the count of documents in other currencies and of unassigned cost lines. `from` after `to`, a period over 5 years and an unknown group answer 400. Item names come from `item-changed` when known, else the code; customer names are the newest names an invoice carried, else the code.
 - `GET /api/erp-reporting/cash-flow/{company}?asOf=` (`erp-reporting.read`): the forecast (`CashFlowDto`: weeks, overdue, totals, lowest balance and week, the left-out counts and the projected-payroll facts). `asOf` more than 30 days from today answers 400.
 - `GET /api/erp-reporting/cash-flow/{company}/export?asOf=&arabic=` (`erp-reporting.export`): Excel `cash-flow-{company}.xlsx` (`{ fileName, content }`): one sheet "Cash flow" with the header (company, currency, period, opening balance, generated time), the overdue row, the 13 weeks, a bold totals row, the lowest balance and the notes.
@@ -133,7 +137,7 @@ The query reads the company's sale rows of the period (index on company and date
 
 ## Screens
 
-- `/erp-reporting/dashboard` (Reporting menu group, Dashboard): the company picker, the company header, the list of reports and the seven figure cards. Each card is a link to the screen the figure comes from (that screen needs the user's own permission in its module). A card whose source module has sent nothing yet shows **"-" and "No data yet"**, never a zero, so a module added late is not mistaken for an empty one.
+- `/erp-reporting/dashboard` (Reporting menu group, Dashboard): the company picker, the company header, the list of reports and the eight figure cards. Each card is a link to the screen the figure comes from (that screen needs the user's own permission in its module). A card whose source module has sent nothing yet shows **"-" and "No data yet"**, never a zero, so a module added late is not mistaken for an empty one.
 - `/erp-reporting/sales` (Reporting menu group, Sales by customer and item): filters (company, from, to, group by customer / item / month), the rows table, a **totals row**, the notes ("n documents in other currencies are left out", "n cost lines have no known customer or date"), the Excel button, and a monthly totals table (when not grouped by month). **There is no chart in R1**; drill from a customer to its documents is not built.
 
 Arabic is the default language and the layout is right-to-left ready (logical CSS properties only). Texts are in `i18n/ar.json` and `i18n/en.json`, keyed by the English text; a test checks that every text each page asks for has an Arabic translation and that both files have the same keys.
@@ -173,6 +177,8 @@ Migrations are built for all four engines and tested on PostgreSQL only.
 ## Catching up on history (R5)
 
 The platform deletes sent outbox rows after 7 days, so a module that joins late cannot read the past from the bus. Each source module therefore has an admin **replay** that re-publishes current-state events from what it stores now (0.2.0 of each): `POST /api/erp-masterdata/replay`, `/api/erp-finance/replay/{company}` (`?events=` to choose; `sales-posted` is only sent when named, because EInvoicing also reads it and ignores replayed ones for ETA), `/api/erp-inventory/replay/{company}`, `/api/erp-sales/replay/{company}`, `/api/erp-payroll/replay/{company}`, `/api/erp-crm/replay/{company}`. Each needs its own `<module>.replay` permission. Reporting's copies take only a newer version and a document once, so a replay adds what is missing and a second run changes nothing (checked in the Suite).
+
+`POST /api/erp-fixedassets/replay/{company}` (`erp-fixedassets.replay`) sends `depreciation-posted` again for every booked run (phase 11).
 
 Not replayed: Payroll's `posting-requested` (Finance would answer it as a repeat). The cash flow forecast does not need it for history: a `run-posted` for a run the forecast holds no copy of gives that run a payroll amount (the departments' net pay summed, on the month end, which is Payroll's pay date, with attempt 0 so a real posting request replaces it). A run the forecast already holds is left alone; a later send of the same month does not update a copy made this way (rare; the real request does).
 

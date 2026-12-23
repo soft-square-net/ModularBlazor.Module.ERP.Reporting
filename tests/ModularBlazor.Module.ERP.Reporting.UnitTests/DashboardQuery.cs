@@ -18,17 +18,17 @@ public sealed class DashboardQuery
         public override DateTimeOffset GetUtcNow() => new(2027, 3, 15, 9, 0, 0, TimeSpan.Zero);
     }
 
-    private static GetDashboardHandler Handler(CompanyCopy? known, CompanyInfo? atMasterData = null, bool allowed = true)
+    private static GetDashboardHandler Handler(CompanyCopy? known, CompanyInfo? atMasterData = null, bool allowed = true, Func<string, bool>? only = null)
     {
         var copies = Substitute.For<IRepository<CompanyCopy>>();
         copies.FirstOrDefaultAsync(Arg.Any<ISpecification<CompanyCopy>>(), Arg.Any<CancellationToken>()).Returns(known);
         var lookup = Substitute.For<ICompanyLookup>();
         lookup.FindAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(atMasterData);
         var access = Substitute.For<IAccessScopes>();
-        access.HasPermissionAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>()).Returns(allowed);
+        access.HasPermissionAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>()).Returns(call => only is null ? allowed : only(call.ArgAt<string>(0)));
         return new GetDashboardHandler(new DashboardService(
             new CompanyAccess(new CompanyDirectory(copies, lookup), access), Empty<BankAccountCopy>(), Empty<LedgerBalance>(), Empty<OpenItemRow>(), Empty<SettlementRow>(), Empty<SaleRow>(),
-            Empty<DeliveryCostRow>(), Empty<StockDocumentCopy>(), Empty<PayrollCostRow>(), Empty<OpportunityCopy>(), new Clock()));
+            Empty<DeliveryCostRow>(), Empty<StockDocumentCopy>(), Empty<PayrollCostRow>(), Empty<OpportunityCopy>(), Empty<Core.DepreciationAggregate.DepreciationRow>(), new Clock()));
     }
 
     /// <summary>A repository with nothing in it (reads return an empty list, "any" is false).</summary>
@@ -59,6 +59,23 @@ public sealed class DashboardQuery
 
         result.Status.ShouldBe(ResultStatus.Forbidden);
     }
+
+    [Fact]
+    public async Task ATileIsShownOnlyToAUserWhoMayReadItsSourceModuleToo()
+    {
+        var company = CompanyCopy.Create("HQ", "Nile Press", "دار النيل", "EGP", true, 1);
+        var onlyFinanceBank = await Handler(company, only: p => p is "erp-reporting.read" or "erp-finance.bank.read").Handle(new GetDashboardQuery("HQ"), CancellationToken.None);
+        var reportingOnly = await Handler(company, only: p => p == "erp-reporting.read").Handle(new GetDashboardQuery("HQ"), CancellationToken.None);
+        var everything = await Handler(company).Handle(new GetDashboardQuery("HQ"), CancellationToken.None);
+
+        onlyFinanceBank.Value.Tiles.Select(t => t.Code).ToArray().ShouldBe(["cash"]);
+        reportingOnly.Value.Tiles.ShouldBeEmpty();
+        everything.Value.Tiles.Select(t => t.Code).ToArray().ShouldBe(DashboardTiles.Codes);
+    }
+
+    [Fact]
+    public void EveryTileNamesTheSourcePermissionOfItsModule() =>
+        DashboardTiles.SourcePermissions.Keys.OrderBy(k => k).ToArray().ShouldBe(DashboardTiles.Codes.OrderBy(k => k).ToArray());
 
     [Fact]
     public async Task AnUnknownCompanyIsNotFound()

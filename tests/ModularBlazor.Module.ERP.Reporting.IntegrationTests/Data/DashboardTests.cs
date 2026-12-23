@@ -48,7 +48,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
     internal static DashboardService Service(ReportingDbContext context, CompanyAccess access, TimeProvider clock) =>
         new(access, new EfRepository<BankAccountCopy>(context), new EfRepository<LedgerBalance>(context), new EfRepository<OpenItemRow>(context), new EfRepository<SettlementRow>(context),
             new EfRepository<SaleRow>(context), new EfRepository<DeliveryCostRow>(context), new EfRepository<StockDocumentCopy>(context), new EfRepository<PayrollCostRow>(context),
-            new EfRepository<OpportunityCopy>(context), clock);
+            new EfRepository<OpportunityCopy>(context), new EfRepository<Core.DepreciationAggregate.DepreciationRow>(context), clock);
 
     private static DashboardService Service(ReportingDbContext context, IAccessScopes? access = null) =>
         Service(context, new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), access ?? new Access(AccessScope.Tenant)), new Clock());
@@ -83,6 +83,33 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         var data = new OpportunityChanged(key, company, currency, amount, weighted, stage, version);
         await new OpportunityChangedHandler(new EfRepository<OpportunityCopy>(context)).HandleAsync(Envelope(ReportingEvents.OpportunityChanged, data), Ct);
         await context.SaveChangesAsync(Ct);
+    }
+
+    private static async Task HearDepreciation(ReportingDbContext context, int month, int version, params (string Class, decimal Amount)[] classes)
+    {
+        var data = new { companyCode = "HQ", year = 2027, month, currency = "EGP", entryNumber = "JV-" + version, version, total = classes.Sum(c => c.Amount),
+            classes = classes.Select(c => new { classCode = c.Class, assets = 1, amount = c.Amount }).ToArray() };
+        await new UseCases.Depreciation.DepreciationPostedHandler(new EfRepository<Core.DepreciationAggregate.DepreciationRow>(context))
+            .HandleAsync(Envelope(ReportingEvents.DepreciationPosted, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task DepreciationTakesANewerSendInPlaceIgnoresAnOlderOneAndZeroesAClassTheSendLeavesOut()
+    {
+        await using var context = await TenantAsync("dash-dep1");
+
+        await HearDepreciation(context, 5, 1, ("VEH", 1000m), ("IT", 500m));
+        await HearDepreciation(context, 5, 1, ("VEH", 9999m));            // the same send again: nothing changes
+        await HearDepreciation(context, 4, 1, ("VEH", 1000m));
+        await HearDepreciation(context, 5, 2, ("VEH", 1200m));            // a newer send of May without IT
+
+        await using var read = database.For("dash-dep1");
+        (await read.DepreciationRows.OrderBy(r => r.Month).ThenBy(r => r.ClassCode).Select(r => new { r.Month, r.ClassCode, r.Amount }).ToListAsync(Ct))
+            .Select(r => (r.Month, r.ClassCode, r.Amount)).ShouldBe([(4, "VEH", 1000m), (5, "IT", 0m), (5, "VEH", 1200m)]);
+        var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Depreciation);
+        (tile.HasData, tile.Value).ShouldBe((true, "1,200.00 EGP"));
+        tile.DetailEn.ShouldBe("2027-05, 1 class(es); 2027 to date 2,200.00 EGP");
     }
 
     [Fact]
@@ -136,7 +163,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
     }
 
     [Fact]
-    public async Task TheDashboardShowsAllSevenFiguresFromTheCopies()
+    public async Task TheDashboardShowsTheSevenFiguresFromTheCopiesAndNoDepreciationYet()
     {
         await using var context = await TenantAsync("dash-all");
         context.Add(BankAccountCopy.Create("HQ", "B1", "Bank", "بنك", "1102", true, 1));
@@ -157,7 +184,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         dashboard.Tiles.Select(t => (t.Code, t.HasData, t.Value)).ShouldBe(
         [
             ("cash", true, "10,400.00 EGP"), ("receivables", true, "740.00 EGP"), ("payables", true, "912.00 EGP"), ("sales", true, "300.00 EGP"), ("stock", true, "1,000.00 EGP"),
-            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP")
+            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-")
         ]);
         dashboard.Tiles.Single(t => t.Code == "receivables").DetailEn.ShouldBe("Overdue 740.00 EGP");
         dashboard.Tiles.Single(t => t.Code == "pipeline").DetailEn.ShouldBe("Weighted 2,500.00 EGP, 1 open deal(s)");

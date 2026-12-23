@@ -3,7 +3,7 @@
 @using System.Globalization
 @using System.Net.Http.Json
 
-@* The owner dashboard (R4): seven figure cards, each a link to the screen the figure comes from. The header is MudTail's PageHeader; the company picker, the figure cards and the texts are plain markup (MudTail has no form, card or tile components yet). *@
+@* The owner dashboard (R4, eighth card in phase 11): eight figure cards, each a link to the screen the figure comes from. The header is MudTail's PageHeader; the company picker, the figure cards and the texts are plain markup (MudTail has no form, card or tile components yet). *@
 
 <PageHeader Title="@L["Dashboard"]" />
 
@@ -43,7 +43,7 @@
     @if (d.Tiles.Count == 0)
     {
       <section class="mud-paper mud-elevation-2 rp-card" id="rp-empty">
-        <h2 class="mud-typography mud-typography-h6">@L["No dashboard figures yet"]</h2>
+        <h2 class="mud-typography mud-typography-h6">@L["No dashboard figures yet, or none that your access lets you see"]</h2>
       </section>
     }
     else

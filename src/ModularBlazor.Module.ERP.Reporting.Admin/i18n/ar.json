@@ -10,7 +10,6 @@
   "not found.": "غير موجود.",
   "someone changed it meanwhile. Reload and try again.": "غيّره شخص آخر في هذه الأثناء. أعد التحميل وحاول من جديد.",
   "The gateway is not reachable ({0}).": "تعذّر الوصول إلى البوابة ({0}).",
-  "No dashboard figures yet": "لا توجد أرقام في لوحة المتابعة بعد",
   "Reports": "التقارير",
   "Sales by customer and item": "المبيعات حسب العميل والصنف",
   "Sales by customer": "المبيعات حسب العميل",
@@ -74,5 +73,6 @@
   "{0} months of runs in other currencies are left out.": "{0} أشهر من مسيرات بعملات أخرى مستبعدة.",
   "These are totals per department. A department of one person shows that person's pay.": "هذه إجماليات لكل قسم. القسم الذي فيه شخص واحد يُظهر أجر ذلك الشخص.",
   "No data yet": "لا توجد بيانات بعد",
-  "Each figure opens the screen of the module it comes from; that screen needs your permission there.": "كل رقم يفتح شاشة الوحدة التي جاء منها، وتلك الشاشة تحتاج إلى صلاحيتك فيها."
+  "Each figure opens the screen of the module it comes from; that screen needs your permission there.": "كل رقم يفتح شاشة الوحدة التي جاء منها، وتلك الشاشة تحتاج إلى صلاحيتك فيها.",
+  "No dashboard figures yet, or none that your access lets you see": "لا توجد أرقام بعد، أو ليس لديك صلاحية رؤية أي منها"
 }
