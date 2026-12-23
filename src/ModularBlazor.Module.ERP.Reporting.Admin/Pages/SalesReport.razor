@@ -1,0 +1,168 @@
+@page "/erp-reporting/sales"
+@inherits ReportingPageBase
+@using System.Globalization
+@using System.Net.Http.Json
+
+@* Sales by customer, item or month: revenue, quantity, cost of goods sold and margin in the company's currency, with an Excel file. The rows are a MudTail data table;
+   the filters, the totals row and the notes are plain markup (MudTail has no form component or table footer yet). There is no chart in this slice. *@
+
+<PageHeader Title="@L["Sales by customer and item"]" />
+
+<div class="mud-container rp-page">
+  <header class="rp-header">
+    <label class="rp-field">@L["Company"]
+      <select id="rp-company" class="mud-input-slot" value="@_company" @onchange="ChooseCompanyAsync" disabled="@Busy">
+        @foreach (var c in _companies)
+        {
+          <option value="@c.Code">@($"{c.Code} - {Name(c.NameEn, c.NameAr)}")</option>
+        }
+      </select>
+    </label>
+    <form class="rp-filters" id="rp-filter" @onsubmit="LoadAsync" @onsubmit:preventDefault>
+      <label class="rp-field">@L["From"]<input id="rp-f-from" type="date" class="mud-input-slot" dir="ltr" @bind="_from" /></label>
+      <label class="rp-field">@L["To"]<input id="rp-f-to" type="date" class="mud-input-slot" dir="ltr" @bind="_to" /></label>
+      <label class="rp-field">@L["Group by"]
+        <select id="rp-f-group" class="mud-input-slot" @bind="_group">
+          <option value="customer">@L["Customer"]</option>
+          <option value="item">@L["Item"]</option>
+          <option value="month">@L["Month"]</option>
+        </select>
+      </label>
+      <button type="submit" id="rp-f-go" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@(Busy || _company.Length == 0)">@L["Show"]</button>
+    </form>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 rp-error" role="alert">@Error</p>
+  }
+
+  @if (_report is { } r)
+  {
+    <section class="mud-paper mud-elevation-2 rp-card" id="rp-sales-card">
+      <h2 class="mud-typography mud-typography-h6">@GroupTitle(r.Group) (@r.Currency)</h2>
+      <p class="mud-typography mud-typography-body2 rp-muted" id="rp-period" dir="ltr">@r.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) .. @r.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</p>
+      <MudTailDataTable @ref="_table" Columns="Columns" EmptyText="@L["No sales in this period."]" />
+      <dl class="rp-totals" id="rp-totals">
+        <div><dt>@L["Total"]</dt><dd></dd></div>
+        <div><dt>@L["Revenue"]</dt><dd id="rp-t-revenue">@Money(r.Totals.Revenue)</dd></div>
+        <div><dt>@L["Quantity"]</dt><dd id="rp-t-quantity">@Qty(r.Totals.Quantity)</dd></div>
+        <div><dt>@L["Cost of goods sold"]</dt><dd id="rp-t-cost">@Money(r.Totals.Cost)</dd></div>
+        <div><dt>@L["Margin"]</dt><dd id="rp-t-margin">@Money(r.Totals.Margin)</dd></div>
+        <div><dt>@L["Margin (%)"]</dt><dd id="rp-t-percent">@Percent(r.Totals.MarginPercent)</dd></div>
+      </dl>
+      @if (r.OtherCurrencyDocuments > 0)
+      {
+        <p class="mud-typography mud-typography-body2 rp-muted" id="rp-other">@L["{0} documents in other currencies are left out.", r.OtherCurrencyDocuments]</p>
+      }
+      @if (r.UnassignedCostLines > 0)
+      {
+        <p class="mud-typography mud-typography-body2 rp-muted" id="rp-unassigned">@L["{0} cost lines have no known customer or date (shown as unassigned).", r.UnassignedCostLines]</p>
+      }
+      <ExportButton About="@($"{_company}|{_from}|{_to}|{_group}")" Export="@((client, arabic) => client.ExportSalesReportAsync(_company, ToDay(_from), ToDay(_to), _group, arabic))" />
+    </section>
+
+    @if (r.Group != "month")
+    {
+      <section class="mud-paper mud-elevation-2 rp-card" id="rp-months-card">
+        <h2 class="mud-typography mud-typography-h6">@L["Monthly totals"]</h2>
+        <MudTailDataTable @ref="_monthsTable" Columns="MonthColumns" EmptyText="@L["No sales in this period."]" />
+      </section>
+    }
+  }
+</div>
+
+@code {
+  private sealed record Company(string Code, string NameEn, string NameAr);
+
+  private List<Company> _companies = [];
+  private string _company = "";
+  private DateTime? _from;
+  private DateTime? _to;
+  private string _group = "customer";
+  private SalesReportDto? _report;
+  private MudTailDataTable? _table;
+  private MudTailDataTable? _monthsTable;
+  private List<object>? _rows;
+  private List<object>? _monthRows;
+
+  private IReadOnlyList<object> Columns =>
+  [
+    new { key = "name", title = _report?.Group switch { "item" => L["Item"].Value, "month" => L["Month"].Value, _ => L["Customer"].Value } },
+    new { key = "code", title = L["Code"].Value, width = "110px" },
+    .. FigureColumns(),
+  ];
+
+  private IReadOnlyList<object> MonthColumns =>
+  [
+    new { key = "name", title = L["Month"].Value },
+    .. FigureColumns(),
+  ];
+
+  private object[] FigureColumns() =>
+  [
+    new { key = "revenue", title = L["Revenue"].Value, width = "140px" },
+    new { key = "quantity", title = L["Quantity"].Value, width = "110px" },
+    new { key = "cost", title = L["Cost of goods sold"].Value, width = "140px" },
+    new { key = "margin", title = L["Margin"].Value, width = "140px" },
+    new { key = "percent", title = L["Margin (%)"].Value, width = "100px" },
+  ];
+
+  private string GroupTitle(string group) => group switch
+  {
+    "item" => L["Sales by item"].Value,
+    "month" => L["Sales by month"].Value,
+    _ => L["Sales by customer"].Value
+  };
+
+  private static DateOnly? ToDay(DateTime? d) => d is { } v ? DateOnly.FromDateTime(v) : null;
+
+  private static string Money(decimal v) => SalesRowView.Money(v);
+
+  private static string Qty(decimal v) => SalesRowView.Qty(v);
+
+  private static string Percent(decimal? v) => SalesRowView.Percent(v);
+
+  private object Row(SalesRowDto x) => SalesRowView.Of(x, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar");
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender)
+    {
+      await RunAsync(async () =>
+      {
+        _companies = await HttpClients.CreateClient(HttpClientNames.WebApi).GetFromJsonAsync<List<Company>>("api/erp-masterdata/companies") ?? [];
+        _company = _companies.FirstOrDefault()?.Code ?? "";
+      });
+      await LoadAsync();
+    }
+    if (_rows is { } rows && _table is not null)
+    {
+      _rows = null;
+      await _table.SetDataAsync(rows);
+    }
+    if (_monthRows is { } months && _monthsTable is not null)
+    {
+      _monthRows = null;
+      await _monthsTable.SetDataAsync(months);
+    }
+  }
+
+  private async Task ChooseCompanyAsync(ChangeEventArgs e)
+  {
+    _company = e.Value?.ToString() ?? "";
+    await LoadAsync();
+  }
+
+  private async Task LoadAsync()
+  {
+    if (_company.Length == 0) return;
+    await RunAsync(async () =>
+    {
+      var r = await Api.GetSalesReportAsync(_company, ToDay(_from), ToDay(_to), _group);
+      _report = r;
+      _rows = [.. r.Rows.Select(Row)];
+      _monthRows = [.. r.Months.Select(Row)];
+    });
+  }
+}

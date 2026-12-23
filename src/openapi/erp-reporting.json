@@ -2,8 +2,8 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Reporting",
-    "description": "ERP Reporting: reports across the other ERP modules, built from this module's own copies of their events. It owns no business data and publishes no events. This slice has the module, its company copy and an empty dashboard.",
-    "version": "0.1.0"
+    "description": "ERP Reporting: reports across the other ERP modules, built from this module's own copies of their events. It owns no business data and publishes no events. R1: sales by customer, item and month, with an Excel file.",
+    "version": "0.2.0"
   },
   "servers": [
     {
@@ -34,6 +34,120 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DashboardDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/erp-reporting/sales/{company}": {
+      "get": {
+        "tags": [
+          "Reporting"
+        ],
+        "operationId": "Reporting_GetSalesReport",
+        "parameters": [
+          {
+            "name": "company",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReportDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/erp-reporting/sales/{company}/export": {
+      "get": {
+        "tags": [
+          "Reporting"
+        ],
+        "operationId": "Reporting_ExportSalesReport",
+        "parameters": [
+          {
+            "name": "company",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arabic",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDto"
                 }
               }
             }
@@ -106,6 +220,131 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ExportDto": {
+        "required": [
+          "fileName",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "format": "byte"
+          }
+        }
+      },
+      "SalesReportDto": {
+        "required": [
+          "companyCode",
+          "currency",
+          "from",
+          "to",
+          "group",
+          "rows",
+          "totals",
+          "months",
+          "otherCurrencyDocuments",
+          "unassignedCostLines",
+          "generatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "companyCode": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "group": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesRowDto"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SalesRowDto"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesRowDto"
+            }
+          },
+          "otherCurrencyDocuments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unassignedCostLines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SalesRowDto": {
+        "required": [
+          "key",
+          "nameEn",
+          "nameAr",
+          "revenue",
+          "quantity",
+          "cost",
+          "margin",
+          "marginPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "revenue": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "margin": {
+            "type": "number",
+            "format": "double"
+          },
+          "marginPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       }

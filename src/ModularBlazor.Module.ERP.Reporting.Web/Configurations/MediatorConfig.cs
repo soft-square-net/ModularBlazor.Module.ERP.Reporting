@@ -22,7 +22,7 @@ public static class MediatorConfig
             // platform's TenantDbContext (IDomainEventHandler, in the same save), not by the mediator.
             options.Assemblies =
             [
-                typeof(GetDashboardQuery) // UseCases
+                typeof(GetDashboardQuery) // UseCases (the sales report's handlers are in the same assembly)
             ];
 
             // Order matters: the first runs outermost.

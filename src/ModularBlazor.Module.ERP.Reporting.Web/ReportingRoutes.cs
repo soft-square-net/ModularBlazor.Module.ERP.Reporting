@@ -9,5 +9,6 @@ public sealed class ReportingRoutes : ICarterModule
     {
         // Problem details on the module's own groups (module code, unloads with it). One tag keeps one typed client (ReportingClient).
         DashboardEndpoints.Map(app.MapGroup("/dashboard").WithTags("Reporting").AddEndpointFilter<ReportingProblemsFilter>());
+        SalesEndpoints.Map(app.MapGroup("/sales").WithTags("Reporting").AddEndpointFilter<ReportingProblemsFilter>());
     }
 }

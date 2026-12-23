@@ -10,3 +10,4 @@ using soft.square.net.ModularBlazor.Abstractions.Shell;
 // Its group in the main menu. The title is English; i18n/ar.json translates it.
 [assembly: MenuGroup("reporting", "Reporting", Icon = "chart-bar", Order = 60)]
 [assembly: MenuLink("erp-reporting-dashboard", "Dashboard", "erp-reporting/dashboard", Parent = "reporting", Order = 0)]
+[assembly: MenuLink("erp-reporting-sales", "Sales by customer and item", "erp-reporting/sales", Parent = "reporting", Order = 1)]

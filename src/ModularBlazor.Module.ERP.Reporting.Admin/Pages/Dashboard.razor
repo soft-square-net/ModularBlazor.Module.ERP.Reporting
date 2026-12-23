@@ -35,11 +35,16 @@
       </dl>
     </section>
 
+    <section class="mud-paper mud-elevation-2 rp-card" id="rp-reports">
+      <h2 class="mud-typography mud-typography-h6">@L["Reports"]</h2>
+      <p class="rp-links"><a id="rp-link-sales" href="erp-reporting/sales">@L["Sales by customer and item"]</a></p>
+    </section>
+
     @if (d.Tiles.Count == 0)
     {
       <section class="mud-paper mud-elevation-2 rp-card" id="rp-empty">
-        <h2 class="mud-typography mud-typography-h6">@L["No reports yet"]</h2>
-        <p class="mud-typography mud-typography-body2 rp-muted">@L["The reports arrive in the next slices: sales, cash flow and payroll cost. Nothing is calculated here yet."]</p>
+        <h2 class="mud-typography mud-typography-h6">@L["No dashboard figures yet"]</h2>
+        <p class="mud-typography mud-typography-body2 rp-muted">@L["The dashboard figures arrive in a later slice. The reports that exist are listed below."]</p>
       </section>
     }
     else

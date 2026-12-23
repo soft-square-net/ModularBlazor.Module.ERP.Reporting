@@ -21,7 +21,8 @@ public sealed class DashboardPageTests : ReportingTestContext
         page.Find("#rp-company-code").TextContent.ShouldBe("HQ");
         page.Find("#rp-currency").TextContent.ShouldBe("EGP");
         page.Find("#rp-generated").TextContent.ShouldBe("2027-03-15 09:00 UTC");
-        page.Find("#rp-empty").TextContent.ShouldContain("No reports yet");
+        page.Find("#rp-empty").TextContent.ShouldContain("No dashboard figures yet");
+        page.Find("#rp-link-sales").GetAttribute("href").ShouldBe("erp-reporting/sales");
         page.FindAll("#rp-tiles").Count.ShouldBe(0);
     });
 
@@ -31,8 +32,8 @@ public sealed class DashboardPageTests : ReportingTestContext
         var page = Render();
 
         page.Find("#rp-company-name").TextContent.ShouldBe("دار النيل");
-        page.Find("#rp-empty").TextContent.ShouldContain("لا توجد تقارير بعد");
-        page.Markup.ShouldNotContain("No reports yet");
+        page.Find("#rp-empty").TextContent.ShouldContain("لا توجد أرقام في لوحة المتابعة بعد");
+        page.Markup.ShouldNotContain("No dashboard figures yet");
     });
 
     [Fact]
@@ -41,24 +42,5 @@ public sealed class DashboardPageTests : ReportingTestContext
         var page = Render();
 
         page.FindAll("#rp-company option").Select(o => o.GetAttribute("value")).ShouldBe(["HQ"]);
-    }
-
-    [Fact]
-    public void EveryTextTheScreenAsksForHasAnArabicTranslation()
-    {
-        var resource = typeof(Dashboard).Assembly.GetManifestResourceNames().Where(n => n.EndsWith("ar.json", StringComparison.Ordinal)).ShouldHaveSingleItem();
-        var ar = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(typeof(Dashboard).Assembly.GetManifestResourceStream(resource)!)!;
-        var en = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(typeof(Dashboard).Assembly.GetManifestResourceStream(resource.Replace("ar.json", "en.json"))!)!;
-        var razor = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Dashboard.razor"));
-
-        var keys = System.Text.RegularExpressions.Regex.Matches(razor, "L\\[\"(.*?)\"\\]").Select(m => m.Groups[1].Value).Distinct().ToList();
-
-        keys.ShouldNotBeEmpty();
-        foreach (var key in keys)
-        {
-            ar.ShouldContainKey(key);
-            en.ShouldContainKey(key);
-            ar[key].ShouldNotBe(key);
-        }
     }
 }

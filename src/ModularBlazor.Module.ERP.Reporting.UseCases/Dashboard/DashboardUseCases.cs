@@ -11,12 +11,12 @@ public sealed record DashboardDto(string CompanyCode, string NameEn, string Name
 
 public sealed record GetDashboardQuery(string Company) : IQuery<Result<DashboardDto>>;
 
-public sealed class GetDashboardHandler(CompanyDirectory companies, TimeProvider clock) : IQueryHandler<GetDashboardQuery, Result<DashboardDto>>
+public sealed class GetDashboardHandler(CompanyAccess companies, TimeProvider clock) : IQueryHandler<GetDashboardQuery, Result<DashboardDto>>
 {
     public async ValueTask<Result<DashboardDto>> Handle(GetDashboardQuery query, CancellationToken ct)
     {
-        // The company check is the one every module's reads make: the copy, else MasterData as the caller (it decides who may see a company).
-        var company = await companies.FindAsync(query.Company, ct);
+        // The company exists (the copy, else MasterData as the caller) and the caller holds erp-reporting.read for it.
+        var company = await companies.RequireAsync(query.Company, ReportingPermissions.Read, ct);
         if (!company.IsSuccess) return company.As<CompanyCopy, DashboardDto>();
         var c = company.Value;
         return new DashboardDto(c.Code, c.NameEn, c.NameAr, c.BaseCurrency, clock.GetUtcNow(), []);

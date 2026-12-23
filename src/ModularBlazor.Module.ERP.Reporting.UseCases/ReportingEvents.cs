@@ -6,6 +6,21 @@ public static class ReportingEvents
     /// <summary>MasterData's companies, to keep this module's copies.</summary>
     public const string CompanyChanged = "erp-masterdata.company-changed.v1";
 
+    /// <summary>MasterData's items, for their names beside the codes (R1).</summary>
+    public const string ItemChanged = "erp-masterdata.item-changed.v1";
+
+    /// <summary>Finance's posted invoices and credit notes: revenue, quantity, customer (R1).</summary>
+    public const string SalesPosted = "erp-finance.sales-posted.v1";
+
+    /// <summary>Inventory's deliveries against Sales orders: what the goods cost (R1).</summary>
+    public const string OrderDelivery = "erp-inventory.order-delivery.v1";
+
+    /// <summary>Inventory's stock documents: the date of a delivery (R1).</summary>
+    public const string StockPosted = "erp-inventory.stock-posted.v1";
+
+    /// <summary>Sales' orders: the customer of a delivery (R1).</summary>
+    public const string SalesOrderChanged = "erp-sales.order-changed.v1";
+
     /// <summary>The patterns this module handles (the manifest's <c>Subscriptions</c>).</summary>
-    public static IReadOnlyList<string> Subscriptions { get; } = [CompanyChanged];
+    public static IReadOnlyList<string> Subscriptions { get; } = [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged];
 }

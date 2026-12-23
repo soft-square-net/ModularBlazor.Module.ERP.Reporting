@@ -11,4 +11,11 @@
 .rp-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; margin-block: 8px 12px; margin-inline: 0; }
 .rp-facts dt { color: var(--mud-palette-text-secondary); font-size: 0.8em; }
 .rp-facts dd { margin: 0; }
+.rp-check { flex-direction: row; align-items: center; gap: 8px; }
+.rp-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.rp-export { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-block-start: 12px; }
+.rp-totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 16px; margin-block: 12px 8px; margin-inline: 0; padding-block-start: 8px; border-block-start: 2px solid var(--mud-palette-lines-default); font-weight: 600; }
+.rp-totals dt { color: var(--mud-palette-text-secondary); font-size: 0.8em; font-weight: 400; }
+.rp-totals dd { margin: 0; }
+.rp-links { display: flex; flex-wrap: wrap; gap: 12px; }
 .rp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }

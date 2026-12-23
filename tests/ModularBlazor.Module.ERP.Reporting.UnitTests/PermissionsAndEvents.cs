@@ -11,6 +11,10 @@ public sealed class PermissionsAndEvents
     }
 
     [Fact]
-    public void OnlyTheCompanyEventIsReadSoFar() =>
-        ReportingEvents.Subscriptions.ShouldBe(["erp-masterdata.company-changed.v1"]);
+    public void TheEventsReadSoFarAreTheCompanyItemSalesDeliveryStockAndOrderEvents() =>
+        ReportingEvents.Subscriptions.ShouldBe(
+        [
+            "erp-masterdata.company-changed.v1", "erp-masterdata.item-changed.v1", "erp-finance.sales-posted.v1",
+            "erp-inventory.order-delivery.v1", "erp-inventory.stock-posted.v1", "erp-sales.order-changed.v1"
+        ]);
 }

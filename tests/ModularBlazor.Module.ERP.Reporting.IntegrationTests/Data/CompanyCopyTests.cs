@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using soft.square.net.WebApi.Contracts.Messaging;
+using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Data;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.UseCases;
@@ -16,6 +17,16 @@ public sealed class CompanyCopyTests(PostgreSqlDatabase database) : IClassFixtur
     private sealed class NoCompanies : ICompanyLookup
     {
         public Task<CompanyInfo?> FindAsync(string code, CancellationToken ct) => Task.FromResult<CompanyInfo?>(null);
+    }
+
+    private sealed class AllowAll : IAccessScopes
+    {
+        public string? UserId => "ann";
+        public Task<bool> HasPermissionAsync(string permission, CancellationToken ct = default) => Task.FromResult(true);
+        public Task<bool> HasPermissionAsync(string permission, IReadOnlyCollection<string> resourceScopes, CancellationToken ct = default) => Task.FromResult(true);
+        public Task<IReadOnlyList<string>> ScopesAsync(string permission, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<IReadOnlyCollection<string>> PermissionsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<string>>([]);
+        public Task<bool> UserHasPermissionAsync(string userId, string permission, IReadOnlyCollection<string> resourceScopes, CancellationToken ct = default) => Task.FromResult(true);
     }
 
     private sealed class Clock : TimeProvider
@@ -78,7 +89,7 @@ public sealed class CompanyCopyTests(PostgreSqlDatabase database) : IClassFixtur
         await using var context = database.For("dash1");
         context.Add(CompanyCopy.Create("HQ", "Nile Press", "دار النيل", "EGP", true, 1));
         await context.SaveChangesAsync(Ct);
-        var handler = new GetDashboardHandler(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), new Clock());
+        var handler = new GetDashboardHandler(new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), new AllowAll()), new Clock());
 
         var known = await handler.Handle(new GetDashboardQuery("hq"), Ct);
         var unknown = await handler.Handle(new GetDashboardQuery("NOPE"), Ct);

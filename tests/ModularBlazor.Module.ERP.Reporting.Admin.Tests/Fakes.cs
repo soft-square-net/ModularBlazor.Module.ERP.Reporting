@@ -45,6 +45,9 @@ public sealed class FakeApi : HttpMessageHandler
 {
     public List<(string Method, string Path)> Calls { get; } = [];
 
+    /// <summary>The query strings of the calls, in order.</summary>
+    public List<string> Queries { get; } = [];
+
     public Dictionary<string, string> Answers { get; } = new()
     {
         ["/api/erp-masterdata/companies"] = """
@@ -53,12 +56,28 @@ public sealed class FakeApi : HttpMessageHandler
         ["/api/erp-reporting/dashboard/HQ"] = """
             { "companyCode": "HQ", "nameEn": "Nile Press", "nameAr": "دار النيل", "baseCurrency": "EGP", "generatedAt": "2027-03-15T09:00:00+00:00", "tiles": [] }
             """,
+        ["/api/erp-reporting/sales/HQ"] = """
+            {
+              "companyCode": "HQ", "currency": "EGP", "from": "2027-01-01", "to": "2027-03-15", "group": "customer",
+              "rows": [
+                { "key": "C1", "nameEn": "Delta Books", "nameAr": "دلتا للكتب", "revenue": 1200.5, "quantity": 12, "cost": 700, "margin": 500.5, "marginPercent": 41.7 },
+                { "key": "~unassigned", "nameEn": "Unassigned", "nameAr": "غير محدد", "revenue": 0, "quantity": 0, "cost": 50, "margin": -50, "marginPercent": null }
+              ],
+              "totals": { "key": "", "nameEn": "Total", "nameAr": "الإجمالي", "revenue": 1200.5, "quantity": 12, "cost": 750, "margin": 450.5, "marginPercent": 37.5 },
+              "months": [ { "key": "2027-02", "nameEn": "2027-02", "nameAr": "2027-02", "revenue": 1200.5, "quantity": 12, "cost": 700, "margin": 500.5, "marginPercent": 41.7 } ],
+              "otherCurrencyDocuments": 2, "unassignedCostLines": 3, "generatedAt": "2027-03-15T09:00:00+00:00"
+            }
+            """,
+        ["/api/erp-reporting/sales/HQ/export"] = """
+            { "fileName": "sales-HQ-customer.xlsx", "content": "UEs=" }
+            """,
     };
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var path = request.RequestUri!.AbsolutePath.TrimEnd('/');
         Calls.Add((request.Method.Method, path));
+        Queries.Add(request.RequestUri.Query);
         return Task.FromResult(Answers.TryGetValue(path, out var json)
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") }
             : new HttpResponseMessage(HttpStatusCode.NotFound));
