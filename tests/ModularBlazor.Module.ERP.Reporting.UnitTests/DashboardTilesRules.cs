@@ -16,8 +16,9 @@ public sealed class DashboardTilesRules
         IEnumerable<BankAccountCopy>? banks = null, IEnumerable<LedgerBalance>? balances = null, IEnumerable<OpenItemRow>? items = null, IEnumerable<SettlementRow>? settlements = null,
         bool anySales = false, IEnumerable<SaleRow>? monthSales = null, IEnumerable<DeliveryCostRow>? costs = null, IEnumerable<StockDocumentCopy>? stock = null,
         IEnumerable<PayrollCostRow>? payroll = null, IEnumerable<OpportunityCopy>? opportunities = null, IEnumerable<Core.DepreciationAggregate.DepreciationRow>? depreciation = null,
-        IEnumerable<Core.ExpenseAggregate.ExpenseRow>? expenses = null) =>
-        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []]);
+        IEnumerable<Core.ExpenseAggregate.ExpenseRow>? expenses = null,
+        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null) =>
+        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []]);
 
     private static DashboardTileDto Tile(DashboardInputs i, string code) => DashboardTiles.Build("HQ", "EGP", Now, i).Single(t => t.Code == code);
 
@@ -41,7 +42,7 @@ public sealed class DashboardTilesRules
         tiles.ToDictionary(t => t.Code, t => t.DrillTo).ShouldBe(new Dictionary<string, string?>
         {
             ["cash"] = "erp-reporting/cash-flow", ["receivables"] = "erp-finance/ageing", ["payables"] = "erp-finance/ageing", ["sales"] = "erp-reporting/sales",
-            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports"
+            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets"
         });
     }
 
@@ -228,6 +229,45 @@ public sealed class DashboardTilesRules
         DashboardTiles.Money(1234.565m, "EGP").ShouldBe("1,234.57 EGP");
         DashboardTiles.Money(-0.001m, "EGP").ShouldBe("0.00 EGP");
         DashboardTiles.Money(-5m, "USD").ShouldBe("-5.00 USD");
+    }
+
+    private static Core.BudgetAggregate.BudgetPlanRow Plan(int budget, int month, decimal expense, string status = "approved", int year = 2027, string currency = "EGP", int version = 1) =>
+        Core.BudgetAggregate.BudgetPlanRow.Create("HQ", budget, year, month, "Original", status, currency, 1000m, expense, version);
+
+    private static Core.BudgetAggregate.ActualMonth Spent(string account, int month, decimal debit, decimal credit = 0m, int year = 2027) =>
+        Core.BudgetAggregate.ActualMonth.Create("HQ", account, year, month, debit, credit);
+
+    private static Core.BudgetAggregate.AccountTypeCopy Kind(string code, string type) => Core.BudgetAggregate.AccountTypeCopy.Create("HQ", code, type, false, 1);
+
+    private static IEnumerable<Core.BudgetAggregate.BudgetPlanRow> Year(int budget, decimal perMonth, string status = "approved") => Enumerable.Range(1, 12).Select(m => Plan(budget, m, perMonth, status));
+
+    [Fact]
+    public void TheBudgetTileIsExpenseSpentOverTheExpensePlanThroughThisMonthRevenueLeftOut()
+    {
+        var tile = Tile(Inputs(plans: Year(1, 100m), actuals: [Spent("5101", 1, 300m), Spent("5101", 6, 200m, 50m), Spent("4101", 3, 0m, 5000m), Spent("5101", 7, 9000m), Spent("5101", 2, 1m, 0m, 2026)],
+            types: [Kind("5101", "Expense"), Kind("4101", "Revenue")]), "budget");
+
+        (tile.HasData, tile.Value, tile.DetailEn).ShouldBe((true, "75.0%", "Original: 450.00 EGP of 600.00 EGP through month 6"));
+        tile.DetailAr.ShouldBe("Original: 450.00 EGP من 600.00 EGP حتى الشهر 6");
+    }
+
+    [Fact]
+    public void TheBudgetTileUsesTheNewestApprovedBudgetOfTheYearAndNothingElse()
+    {
+        var plans = Year(1, 100m).Concat(Year(2, 50m)).Concat(Year(3, 1m, "draft")).Concat(Enumerable.Range(1, 12).Select(m => Plan(4, m, 7m, year: 2026)));
+        var tile = Tile(Inputs(plans: plans, actuals: [Spent("5101", 1, 150m)], types: [Kind("5101", "Expense")]), "budget");
+
+        tile.Value.ShouldBe("50.0%"); // budget 2: 300 planned through June
+    }
+
+    [Fact]
+    public void TheBudgetTileWithNoApprovedBudgetOfThisYearSaysNoDataAndWithNothingPlannedYetShowsTheSpending()
+    {
+        Tile(Inputs(plans: Year(1, 100m, "submitted")), "budget").HasData.ShouldBeFalse();
+        Tile(Inputs(plans: Year(1, 100m).Select(r => Plan(r.BudgetId, r.Month, 100m, year: 2026))), "budget").DetailEn!.ShouldContain("2027");
+
+        var none = Tile(Inputs(plans: Enumerable.Range(1, 12).Select(m => Plan(1, m, 0m)), actuals: [Spent("5101", 2, 80m)], types: [Kind("5101", "Expense")]), "budget");
+        (none.HasData, none.Value).ShouldBe((true, "80.00 EGP"));
     }
 
     private static Core.ExpenseAggregate.ExpenseRow Exp(int claim, string category, DateOnly date, decimal amount, string currency = "EGP") =>

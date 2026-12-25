@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ModularBlazor.Module.ERP.Reporting.Core;
+using ModularBlazor.Module.ERP.Reporting.Core.BudgetAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.DepreciationAggregate;
@@ -227,6 +228,60 @@ public sealed class ExpenseRowConfiguration : IEntityTypeConfiguration<ExpenseRo
         row.Property(r => r.Amount).HasPrecision(19, 4);
         row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.ClaimId, r.CategoryCode }).IsUnique();
         row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Date });
+    }
+}
+
+public sealed class BudgetPlanRowConfiguration : IEntityTypeConfiguration<BudgetPlanRow>
+{
+    public void Configure(EntityTypeBuilder<BudgetPlanRow> row)
+    {
+        row.ToTable("budget_plan_rows");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.Name).HasMaxLength(Rules.NameMaxLength);
+        row.Property(r => r.Status).HasMaxLength(20);
+        row.Property(r => r.Currency).HasMaxLength(3);
+        row.Property(r => r.Revenue).HasPrecision(19, 4);
+        row.Property(r => r.Expense).HasPrecision(19, 4);
+        row.Ignore(r => r.IsApproved);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.BudgetId, r.Month }).IsUnique();
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Year });
+    }
+}
+
+public sealed class ActualMonthConfiguration : IEntityTypeConfiguration<ActualMonth>
+{
+    public void Configure(EntityTypeBuilder<ActualMonth> row)
+    {
+        row.ToTable("actual_months");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.Account).HasMaxLength(Rules.CodeMaxLength);
+        row.Property(r => r.Debit).HasPrecision(19, 4);
+        row.Property(r => r.Credit).HasPrecision(19, 4);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Year, r.Month, r.Account }).IsUnique();
+    }
+}
+
+public sealed class ActualEntryMarkConfiguration : IEntityTypeConfiguration<ActualEntryMark>
+{
+    public void Configure(EntityTypeBuilder<ActualEntryMark> row)
+    {
+        row.ToTable("actual_entry_marks");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.Number).HasMaxLength(Rules.NumberMaxLength);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Number }).IsUnique();
+    }
+}
+
+public sealed class AccountTypeCopyConfiguration : IEntityTypeConfiguration<AccountTypeCopy>
+{
+    public void Configure(EntityTypeBuilder<AccountTypeCopy> row)
+    {
+        row.ToTable("account_types");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.Code).HasMaxLength(Rules.CodeMaxLength);
+        row.Property(r => r.Type).HasMaxLength(20);
+        row.Ignore(r => r.IsExpense);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Code }).IsUnique();
     }
 }
 

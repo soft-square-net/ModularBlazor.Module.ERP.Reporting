@@ -48,7 +48,8 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
     internal static DashboardService Service(ReportingDbContext context, CompanyAccess access, TimeProvider clock) =>
         new(access, new EfRepository<BankAccountCopy>(context), new EfRepository<LedgerBalance>(context), new EfRepository<OpenItemRow>(context), new EfRepository<SettlementRow>(context),
             new EfRepository<SaleRow>(context), new EfRepository<DeliveryCostRow>(context), new EfRepository<StockDocumentCopy>(context), new EfRepository<PayrollCostRow>(context),
-            new EfRepository<OpportunityCopy>(context), new EfRepository<Core.DepreciationAggregate.DepreciationRow>(context), new EfRepository<Core.ExpenseAggregate.ExpenseRow>(context), clock);
+            new EfRepository<OpportunityCopy>(context), new EfRepository<Core.DepreciationAggregate.DepreciationRow>(context), new EfRepository<Core.ExpenseAggregate.ExpenseRow>(context),
+            new EfRepository<Core.BudgetAggregate.BudgetPlanRow>(context), new EfRepository<Core.BudgetAggregate.ActualMonth>(context), new EfRepository<Core.BudgetAggregate.AccountTypeCopy>(context), clock);
 
     private static DashboardService Service(ReportingDbContext context, IAccessScopes? access = null) =>
         Service(context, new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), access ?? new Access(AccessScope.Tenant)), new Clock());
@@ -110,6 +111,64 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Depreciation);
         (tile.HasData, tile.Value).ShouldBe((true, "1,200.00 EGP"));
         tile.DetailEn.ShouldBe("2027-05, 1 class(es); 2027 to date 2,200.00 EGP");
+    }
+
+    private static async Task HearBudget(ReportingDbContext context, int budget, int version, string status, decimal expensePerMonth)
+    {
+        var data = new { companyCode = "HQ", budgetId = budget, year = 2027, name = "Original", status, currency = "EGP", version,
+            revenueMonths = Enumerable.Repeat(1000m, 12).ToArray(), expenseMonths = Enumerable.Repeat(expensePerMonth, 12).ToArray() };
+        await new UseCases.Budgets.BudgetStatusChangedHandler(new EfRepository<Core.BudgetAggregate.BudgetPlanRow>(context)).HandleAsync(Envelope(ReportingEvents.BudgetStatusChanged, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    private static async Task HearEntry(ReportingDbContext context, string number, string date, params (string Account, decimal Debit, decimal Credit)[] lines)
+    {
+        var data = new { companyCode = "HQ", number, date, lines = lines.Select(l => new { account = l.Account, debit = l.Debit, credit = l.Credit }).ToArray() };
+        await new UseCases.Budgets.ActualEntryPostedHandler(new EfRepository<Core.BudgetAggregate.ActualEntryMark>(context), new EfRepository<Core.BudgetAggregate.ActualMonth>(context))
+            .HandleAsync(Envelope(ReportingEvents.JournalPosted, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    private static async Task HearAccount(ReportingDbContext context, string code, string type, int version)
+    {
+        var data = new { companyCode = "HQ", code, type, removed = false, version };
+        await new UseCases.Budgets.AccountTypeChangedHandler(new EfRepository<Core.BudgetAggregate.AccountTypeCopy>(context)).HandleAsync(Envelope(ReportingEvents.AccountChanged, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task TheBudgetTileIsTheExpenseSpentSoFarOverTheApprovedPlanAndCountsEachEntryAndSendOnce()
+    {
+        await using var context = await TenantAsync("dash-bud1");
+        await HearAccount(context, "5101", "Expense", 1);
+        await HearAccount(context, "4101", "Revenue", 1);
+        await HearBudget(context, 3, 1, "submitted", 100m);
+        await HearBudget(context, 3, 2, "approved", 100m);   // plan 100 a month: 600 through June
+        await HearBudget(context, 3, 1, "draft", 9999m);     // an older send, late: nothing changes
+        await HearEntry(context, "JV-1", "2027-01-20", ("5101", 300m, 0m), ("4101", 0m, 5000m));
+        await HearEntry(context, "JV-1", "2027-01-20", ("5101", 300m, 0m));              // the same entry again: counts once
+        await HearEntry(context, "JV-2", "2027-06-02", ("5101", 200m, 50m));             // 150 net in June
+        await HearEntry(context, "JV-3", "2027-07-01", ("5101", 9000m, 0m));            // after this month: left out
+        await HearEntry(context, "JV-4", "2026-12-31", ("5101", 9000m, 0m));            // last year: left out
+
+        await using var read = database.For("dash-bud1");
+        (await read.BudgetPlanRows.CountAsync(Ct)).ShouldBe(12);
+        (await read.BudgetPlanRows.Select(r => r.Status).Distinct().ToListAsync(Ct)).ShouldBe(["approved"]);
+        var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Budget);
+        (tile.HasData, tile.Value).ShouldBe((true, "75.0%"));
+        tile.DetailEn.ShouldBe("Original: 450.00 EGP of 600.00 EGP through month 6");
+    }
+
+    [Fact]
+    public async Task ABudgetThatIsReopenedNoLongerCounts()
+    {
+        await using var context = await TenantAsync("dash-bud2");
+        await HearBudget(context, 4, 2, "approved", 100m);
+        await HearBudget(context, 4, 3, "draft", 100m);  // reopened
+
+        await using var read = database.For("dash-bud2");
+        var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Budget);
+        (tile.HasData, tile.Value).ShouldBe((false, "-"));
     }
 
     private static async Task HearClaim(ReportingDbContext context, int claim, int version, params (string Category, decimal Amount)[] categories)
@@ -210,7 +269,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         dashboard.Tiles.Select(t => (t.Code, t.HasData, t.Value)).ShouldBe(
         [
             ("cash", true, "10,400.00 EGP"), ("receivables", true, "740.00 EGP"), ("payables", true, "912.00 EGP"), ("sales", true, "300.00 EGP"), ("stock", true, "1,000.00 EGP"),
-            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-")
+            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-"), ("budget", false, "-")
         ]);
         dashboard.Tiles.Single(t => t.Code == "receivables").DetailEn.ShouldBe("Overdue 740.00 EGP");
         dashboard.Tiles.Single(t => t.Code == "pipeline").DetailEn.ShouldBe("Weighted 2,500.00 EGP, 1 open deal(s)");

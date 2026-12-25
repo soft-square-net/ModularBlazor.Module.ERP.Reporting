@@ -45,6 +45,10 @@ public static class ServiceConfigs
         services.AddIntegrationHandler<RunPostedHandler>(ReportingEvents.PayrollRunPosted);
         services.AddIntegrationHandler<UseCases.Depreciation.DepreciationPostedHandler>(ReportingEvents.DepreciationPosted);
         services.AddIntegrationHandler<UseCases.Expenses.ClaimPostedHandler>(ReportingEvents.ClaimPosted);
+        // Phase 13: the budget tile (the plan from Budgeting, the actual from Finance's entries by month, and the account types).
+        services.AddIntegrationHandler<UseCases.Budgets.BudgetStatusChangedHandler>(ReportingEvents.BudgetStatusChanged);
+        services.AddIntegrationHandler<UseCases.Budgets.ActualEntryPostedHandler>(ReportingEvents.JournalPosted);
+        services.AddIntegrationHandler<UseCases.Budgets.AccountTypeChangedHandler>(ReportingEvents.AccountChanged);
         // R4: the dashboard's pipeline tile.
         services.AddIntegrationHandler<OpportunityChangedHandler>(ReportingEvents.OpportunityChanged);
 
