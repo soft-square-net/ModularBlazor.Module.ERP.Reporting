@@ -17,8 +17,8 @@ public sealed class DashboardTilesRules
         bool anySales = false, IEnumerable<SaleRow>? monthSales = null, IEnumerable<DeliveryCostRow>? costs = null, IEnumerable<StockDocumentCopy>? stock = null,
         IEnumerable<PayrollCostRow>? payroll = null, IEnumerable<OpportunityCopy>? opportunities = null, IEnumerable<Core.DepreciationAggregate.DepreciationRow>? depreciation = null,
         IEnumerable<Core.ExpenseAggregate.ExpenseRow>? expenses = null,
-        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null) =>
-        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []]);
+        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null, IEnumerable<Core.ProductionAggregate.ProductionOrderRow>? production = null) =>
+        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []], [.. production ?? []]);
 
     private static DashboardTileDto Tile(DashboardInputs i, string code) => DashboardTiles.Build("HQ", "EGP", Now, i).Single(t => t.Code == code);
 
@@ -42,7 +42,7 @@ public sealed class DashboardTilesRules
         tiles.ToDictionary(t => t.Code, t => t.DrillTo).ShouldBe(new Dictionary<string, string?>
         {
             ["cash"] = "erp-reporting/cash-flow", ["receivables"] = "erp-finance/ageing", ["payables"] = "erp-finance/ageing", ["sales"] = "erp-reporting/sales",
-            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets"
+            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets", ["production"] = "erp-manufacturing/reports"
         });
     }
 
@@ -293,5 +293,39 @@ public sealed class DashboardTilesRules
         var tile = Tile(Inputs(expenses: [Exp(1, "TRAVEL", new(2027, 4, 1), 50m), Exp(2, "TRAVEL", new(2027, 5, 1), 0m), Exp(3, "TRAVEL", new(2027, 6, 1), 9000m, "USD")]), "expenses");
 
         (tile.HasData, tile.Value).ShouldBe((true, "50.00 EGP"));
+    }
+
+    private static Core.ProductionAggregate.ProductionOrderRow Order(string number, string status, decimal materials = 0m, decimal operations = 0m, DateOnly? completed = null, string currency = "EGP", int version = 1) =>
+        Core.ProductionAggregate.ProductionOrderRow.Create("HQ", number, "BOOK", status, 100m, 0m, materials, operations, currency, completed, version);
+
+    [Fact]
+    public void TheProductionTileCountsOrdersInProgressAndShowsWhatWasCompletedThisMonthAtItsCost()
+    {
+        var tile = Tile(Inputs(production:
+        [
+            Order("WO-1", "in-progress"), Order("WO-2", "in-progress"), Order("WO-3", "released"), Order("WO-4", "cancelled"),
+            Order("WO-5", "completed", 650m, 200m, new(2027, 6, 3)), Order("WO-6", "completed", 100m, 0m, new(2027, 5, 30)), Order("WO-7", "completed", 9000m, 0m, new(2027, 6, 4), "USD")
+        ]), "production");
+
+        (tile.HasData, tile.Value, tile.DrillTo).ShouldBe((true, "2", "erp-manufacturing/reports"));
+        tile.DetailEn.ShouldBe("2 in progress, 1 released; 1 completed this month, cost 850.00 EGP");
+        tile.DetailAr.ShouldContain("850.00");
+    }
+
+    [Fact]
+    public void TheProductionTileWithNoOrderSaysNoDataAndNeedsTheManufacturingReadPermission()
+    {
+        Tile(Inputs(), "production").HasData.ShouldBeFalse();
+        DashboardTiles.SourcePermissions[DashboardTiles.Production].ShouldBe("erp-manufacturing.orders.read");
+    }
+
+    [Fact]
+    public void AnOrderRowTakesANewerVersionAndIgnoresAnOlderOne()
+    {
+        var row = Order("WO-1", "released");
+
+        row.Apply("BOOK", "in-progress", 100m, 0m, 50m, 0m, "EGP", null, 2).ShouldBeTrue();
+        row.Apply("BOOK", "released", 100m, 0m, 0m, 0m, "EGP", null, 2).ShouldBeFalse();
+        (row.Status, row.IssuedMaterials, row.SourceVersion).ShouldBe(("in-progress", 50m, 2));
     }
 }

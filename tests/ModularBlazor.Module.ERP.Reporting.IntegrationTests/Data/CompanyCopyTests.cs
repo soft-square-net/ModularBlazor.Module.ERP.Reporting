@@ -95,7 +95,7 @@ public sealed class CompanyCopyTests(PostgreSqlDatabase database) : IClassFixtur
         var unknown = await handler.Handle(new GetDashboardQuery("NOPE"), Ct);
 
         known.IsSuccess.ShouldBeTrue();
-        (known.Value.CompanyCode, known.Value.BaseCurrency, known.Value.Tiles.Count).ShouldBe(("HQ", "EGP", 10));
+        (known.Value.CompanyCode, known.Value.BaseCurrency, known.Value.Tiles.Count).ShouldBe(("HQ", "EGP", 11));
         known.Value.Tiles.ShouldAllBe(t => !t.HasData);
         unknown.Status.ShouldBe(Ardalis.Result.ResultStatus.NotFound);
     }

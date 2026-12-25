@@ -8,6 +8,7 @@ using ModularBlazor.Module.ERP.Reporting.Core.DepreciationAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.ProductionAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
 
 namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data.Config;
@@ -228,6 +229,26 @@ public sealed class ExpenseRowConfiguration : IEntityTypeConfiguration<ExpenseRo
         row.Property(r => r.Amount).HasPrecision(19, 4);
         row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.ClaimId, r.CategoryCode }).IsUnique();
         row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Date });
+    }
+}
+
+public sealed class ProductionOrderRowConfiguration : IEntityTypeConfiguration<ProductionOrderRow>
+{
+    public void Configure(EntityTypeBuilder<ProductionOrderRow> row)
+    {
+        row.ToTable("production_order_rows");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.Number).HasMaxLength(30);
+        row.Property(r => r.ItemCode).HasMaxLength(50);
+        row.Property(r => r.Status).HasMaxLength(20);
+        row.Property(r => r.Currency).HasMaxLength(3);
+        row.Property(r => r.Quantity).HasPrecision(19, 4);
+        row.Property(r => r.ReceivedQuantity).HasPrecision(19, 4);
+        row.Property(r => r.IssuedMaterials).HasPrecision(19, 4);
+        row.Property(r => r.ActualOperations).HasPrecision(19, 4);
+        row.Ignore(r => r.Cost);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Number }).IsUnique();
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Status });
     }
 }
 

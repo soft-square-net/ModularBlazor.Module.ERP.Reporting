@@ -49,7 +49,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         new(access, new EfRepository<BankAccountCopy>(context), new EfRepository<LedgerBalance>(context), new EfRepository<OpenItemRow>(context), new EfRepository<SettlementRow>(context),
             new EfRepository<SaleRow>(context), new EfRepository<DeliveryCostRow>(context), new EfRepository<StockDocumentCopy>(context), new EfRepository<PayrollCostRow>(context),
             new EfRepository<OpportunityCopy>(context), new EfRepository<Core.DepreciationAggregate.DepreciationRow>(context), new EfRepository<Core.ExpenseAggregate.ExpenseRow>(context),
-            new EfRepository<Core.BudgetAggregate.BudgetPlanRow>(context), new EfRepository<Core.BudgetAggregate.ActualMonth>(context), new EfRepository<Core.BudgetAggregate.AccountTypeCopy>(context), clock);
+            new EfRepository<Core.BudgetAggregate.BudgetPlanRow>(context), new EfRepository<Core.BudgetAggregate.ActualMonth>(context), new EfRepository<Core.BudgetAggregate.AccountTypeCopy>(context), new EfRepository<Core.ProductionAggregate.ProductionOrderRow>(context), clock);
 
     private static DashboardService Service(ReportingDbContext context, IAccessScopes? access = null) =>
         Service(context, new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), access ?? new Access(AccessScope.Tenant)), new Clock());
@@ -269,7 +269,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         dashboard.Tiles.Select(t => (t.Code, t.HasData, t.Value)).ShouldBe(
         [
             ("cash", true, "10,400.00 EGP"), ("receivables", true, "740.00 EGP"), ("payables", true, "912.00 EGP"), ("sales", true, "300.00 EGP"), ("stock", true, "1,000.00 EGP"),
-            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-"), ("budget", false, "-")
+            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-"), ("budget", false, "-"), ("production", false, "-")
         ]);
         dashboard.Tiles.Single(t => t.Code == "receivables").DetailEn.ShouldBe("Overdue 740.00 EGP");
         dashboard.Tiles.Single(t => t.Code == "pipeline").DetailEn.ShouldBe("Weighted 2,500.00 EGP, 1 open deal(s)");
@@ -299,5 +299,31 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         (await Service(context, access).BuildAsync("BR", Ct)).Status.ShouldBe(ResultStatus.Forbidden);
         (await Service(context, new Access()).BuildAsync("HQ", Ct)).Status.ShouldBe(ResultStatus.Forbidden);
         (await Service(context).BuildAsync("NOPE", Ct)).Status.ShouldBe(ResultStatus.NotFound);
+    }
+
+    private static async Task HearOrder(ReportingDbContext context, string number, string status, int version, decimal materials = 0m, decimal operations = 0m, string? completedOn = null)
+    {
+        var data = new { companyCode = "HQ", orderId = 1, number, itemCode = "BOOK", quantity = 100, status, receivedQuantity = 0, issuedMaterials = materials, actualOperations = operations, currency = "EGP",
+            plannedStart = "2027-06-01", completedOn, version };
+        await new UseCases.Production.OrderChangedHandler(new EfRepository<Core.ProductionAggregate.ProductionOrderRow>(context)).HandleAsync(Envelope(ReportingEvents.OrderChanged, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task TheProductionTileTakesANewerSendOfAnOrderInPlaceAndIgnoresAnOlderOne()
+    {
+        await using var context = await TenantAsync("dash-prod1");
+
+        await HearOrder(context, "WO-2027-000001", "released", 1);
+        await HearOrder(context, "WO-2027-000002", "in-progress", 3, materials: 300m);
+        await HearOrder(context, "WO-2027-000001", "in-progress", 2, materials: 100m);
+        await HearOrder(context, "WO-2027-000001", "released", 1);                 // an older send, late: nothing changes
+        await HearOrder(context, "WO-2027-000002", "completed", 4, 650m, 200m, "2027-06-01");
+
+        await using var read = database.For("dash-prod1");
+        (await read.ProductionOrders.CountAsync(Ct)).ShouldBe(2);
+        var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Production);
+        (tile.HasData, tile.Value).ShouldBe((true, "1"));
+        tile.DetailEn.ShouldBe("1 in progress, 0 released; 1 completed this month, cost 850.00 EGP");
     }
 }

@@ -48,6 +48,9 @@ public static class ReportingEvents
     /// <summary>Budgeting's budgets after a move: the status and the plan per month, for the budget tile.</summary>
     public const string BudgetStatusChanged = "erp-budgeting.status-changed.v1";
 
+    /// <summary>Manufacturing's work orders after a move: status, quantities and the cost so far, for the production tile.</summary>
+    public const string OrderChanged = "erp-manufacturing.order-changed.v1";
+
     /// <summary>Finance's chart of accounts: only the type of an account, to tell expenses from the rest (budget tile).</summary>
     public const string AccountChanged = "erp-finance.account-changed.v1";
 
@@ -56,5 +59,5 @@ public static class ReportingEvents
 
     /// <summary>The patterns this module handles (the manifest's <c>Subscriptions</c>).</summary>
     public static IReadOnlyList<string> Subscriptions { get; } = 
-        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested, PayrollRunPosted, OpportunityChanged, DepreciationPosted, ClaimPosted, BudgetStatusChanged, AccountChanged];
+        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested, PayrollRunPosted, OpportunityChanged, DepreciationPosted, ClaimPosted, BudgetStatusChanged, AccountChanged, OrderChanged];
 }

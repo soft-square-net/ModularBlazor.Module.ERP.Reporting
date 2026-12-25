@@ -29,7 +29,7 @@ public sealed class DashboardQuery
         return new GetDashboardHandler(new DashboardService(
             new CompanyAccess(new CompanyDirectory(copies, lookup), access), Empty<BankAccountCopy>(), Empty<LedgerBalance>(), Empty<OpenItemRow>(), Empty<SettlementRow>(), Empty<SaleRow>(),
             Empty<DeliveryCostRow>(), Empty<StockDocumentCopy>(), Empty<PayrollCostRow>(), Empty<OpportunityCopy>(), Empty<Core.DepreciationAggregate.DepreciationRow>(), Empty<Core.ExpenseAggregate.ExpenseRow>(),
-            Empty<Core.BudgetAggregate.BudgetPlanRow>(), Empty<Core.BudgetAggregate.ActualMonth>(), Empty<Core.BudgetAggregate.AccountTypeCopy>(), new Clock()));
+            Empty<Core.BudgetAggregate.BudgetPlanRow>(), Empty<Core.BudgetAggregate.ActualMonth>(), Empty<Core.BudgetAggregate.AccountTypeCopy>(), Empty<Core.ProductionAggregate.ProductionOrderRow>(), new Clock()));
     }
 
     /// <summary>A repository with nothing in it (reads return an empty list, "any" is false).</summary>
