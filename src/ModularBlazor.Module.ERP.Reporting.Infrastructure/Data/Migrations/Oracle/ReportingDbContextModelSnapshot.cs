@@ -877,6 +877,61 @@ namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data.Migrations.Orac
                     b.ToTable("erp_reporting_production_order_rows", (string)null);
                 });
 
+            modelBuilder.Entity("ModularBlazor.Module.ERP.Reporting.Core.ProjectAggregate.ProjectRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(10)");
+
+                    OraclePropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BillingType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<string>("CompanyCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("NVARCHAR2(3)");
+
+                    b.Property<string>("MonthsJson")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(2000)");
+
+                    b.Property<string>("ProjectCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<long>("SourceVersion")
+                        .HasColumnType("NUMBER(19)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "CompanyCode", "ProjectCode")
+                        .IsUnique();
+
+                    b.ToTable("erp_reporting_project_rows", (string)null);
+                });
+
             modelBuilder.Entity("ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate.DeliveryCostRow", b =>
                 {
                     b.Property<int>("Id")

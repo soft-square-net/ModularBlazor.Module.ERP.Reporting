@@ -51,6 +51,9 @@ public static class ServiceConfigs
         services.AddIntegrationHandler<UseCases.Budgets.AccountTypeChangedHandler>(ReportingEvents.AccountChanged);
         // Phase 14: the production tile (orders from Manufacturing).
         services.AddIntegrationHandler<UseCases.Production.OrderChangedHandler>(ReportingEvents.OrderChanged);
+
+        // Phase 15: the projects tile (projects from Projects).
+        services.AddIntegrationHandler<UseCases.ProjectTile.ProjectChangedHandler>(ReportingEvents.ProjectChanged);
         // R4: the dashboard's pipeline tile.
         services.AddIntegrationHandler<OpportunityChangedHandler>(ReportingEvents.OpportunityChanged);
 

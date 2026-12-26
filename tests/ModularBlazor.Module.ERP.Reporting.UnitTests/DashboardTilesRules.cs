@@ -17,8 +17,8 @@ public sealed class DashboardTilesRules
         bool anySales = false, IEnumerable<SaleRow>? monthSales = null, IEnumerable<DeliveryCostRow>? costs = null, IEnumerable<StockDocumentCopy>? stock = null,
         IEnumerable<PayrollCostRow>? payroll = null, IEnumerable<OpportunityCopy>? opportunities = null, IEnumerable<Core.DepreciationAggregate.DepreciationRow>? depreciation = null,
         IEnumerable<Core.ExpenseAggregate.ExpenseRow>? expenses = null,
-        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null, IEnumerable<Core.ProductionAggregate.ProductionOrderRow>? production = null) =>
-        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []], [.. production ?? []]);
+        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null, IEnumerable<Core.ProductionAggregate.ProductionOrderRow>? production = null, IEnumerable<Core.ProjectAggregate.ProjectRow>? projects = null) =>
+        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []], [.. production ?? []], [.. projects ?? []]);
 
     private static DashboardTileDto Tile(DashboardInputs i, string code) => DashboardTiles.Build("HQ", "EGP", Now, i).Single(t => t.Code == code);
 
@@ -42,7 +42,7 @@ public sealed class DashboardTilesRules
         tiles.ToDictionary(t => t.Code, t => t.DrillTo).ShouldBe(new Dictionary<string, string?>
         {
             ["cash"] = "erp-reporting/cash-flow", ["receivables"] = "erp-finance/ageing", ["payables"] = "erp-finance/ageing", ["sales"] = "erp-reporting/sales",
-            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets", ["production"] = "erp-manufacturing/reports"
+            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets", ["production"] = "erp-manufacturing/reports", ["projects"] = "erp-projects/reports"
         });
     }
 
@@ -317,6 +317,44 @@ public sealed class DashboardTilesRules
     {
         Tile(Inputs(), "production").HasData.ShouldBeFalse();
         DashboardTiles.SourcePermissions[DashboardTiles.Production].ShouldBe("erp-manufacturing.orders.read");
+    }
+
+    private static Core.ProjectAggregate.ProjectRow Project(string code, string status, long version = 1, string currency = "EGP", params (int Year, int Month, decimal Cost, decimal Billed)[] months) =>
+        Core.ProjectAggregate.ProjectRow.Create("HQ", code, status, "time-and-materials", currency, months.Select(m => new Core.ProjectAggregate.ProjectMonthFigure(m.Year, m.Month, m.Cost, m.Billed)), version);
+
+    [Fact]
+    public void TheProjectsTileCountsActiveProjectsAndShowsThisMonthsBilledCostAndMargin()
+    {
+        var tile = Tile(Inputs(projects:
+        [
+            Project("WEB", "active", 1, "EGP", (2027, 5, 1000m, 5000m), (2027, 6, 1300m, 1200m)),
+            Project("APP", "completed", 1, "EGP", (2027, 6, 200m, 900m)),
+            Project("NEW", "active"),
+            Project("USD1", "active", 1, "USD", (2027, 6, 9000m, 0m))
+        ]), "projects");
+
+        (tile.HasData, tile.Value, tile.DrillTo).ShouldBe((true, "2", "erp-projects/reports"));
+        tile.DetailEn.ShouldBe("2 active; this month billed 2,100.00 EGP, cost 1,500.00 EGP, margin 600.00 EGP");
+        tile.DetailAr.ShouldContain("600.00");
+    }
+
+    [Fact]
+    public void TheProjectsTileWithNoProjectSaysNoDataAndNeedsTheProjectsReportPermission()
+    {
+        Tile(Inputs(), "projects").HasData.ShouldBeFalse();
+        DashboardTiles.SourcePermissions[DashboardTiles.Projects].ShouldBe("erp-projects.reports.read");
+        DashboardTiles.Codes[^1].ShouldBe("projects");
+    }
+
+    [Fact]
+    public void AProjectRowTakesANewerSendAndIgnoresAnOlderOne()
+    {
+        var row = Project("WEB", "draft", 10);
+
+        row.Apply("active", "time-and-materials", "EGP", [new(2027, 6, 5m, 6m)], 11).ShouldBeTrue();
+        row.Apply("draft", "time-and-materials", "EGP", [], 11).ShouldBeFalse();
+        row.Apply("draft", "time-and-materials", "EGP", [], 5).ShouldBeFalse();
+        (row.Status, row.SourceVersion, row.Months.Single().Billed).ShouldBe(("active", 11L, 6m));
     }
 
     [Fact]

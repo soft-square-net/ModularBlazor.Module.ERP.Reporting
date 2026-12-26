@@ -9,6 +9,7 @@ using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.ProductionAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.ProjectAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
 
 namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data.Config;
@@ -320,5 +321,21 @@ public sealed class PayrollCostRowConfiguration : IEntityTypeConfiguration<Payro
             row.Property(money).HasPrecision(19, 4);
         row.Ignore(r => r.TotalCost);
         row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Year, r.Month, r.DepartmentKey }).IsUnique();
+    }
+}
+
+public sealed class ProjectRowConfiguration : IEntityTypeConfiguration<ProjectRow>
+{
+    public void Configure(EntityTypeBuilder<ProjectRow> row)
+    {
+        row.ToTable("project_rows");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.ProjectCode).HasMaxLength(20);
+        row.Property(r => r.Status).HasMaxLength(20);
+        row.Property(r => r.BillingType).HasMaxLength(20);
+        row.Property(r => r.Currency).HasMaxLength(3);
+        row.Property(r => r.MonthsJson).IsRequired();
+        row.Ignore(r => r.Months);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.ProjectCode }).IsUnique();
     }
 }

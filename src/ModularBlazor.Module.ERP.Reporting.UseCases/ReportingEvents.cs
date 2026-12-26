@@ -54,10 +54,13 @@ public static class ReportingEvents
     /// <summary>Finance's chart of accounts: only the type of an account, to tell expenses from the rest (budget tile).</summary>
     public const string AccountChanged = "erp-finance.account-changed.v1";
 
+    /// <summary>Projects' projects after a change (status, hours approved, a claim or bill booked, an invoice posted or credited): cost and billed by month, for the projects tile.</summary>
+    public const string ProjectChanged = "erp-projects.project-changed.v1";
+
     /// <summary>CRM's opportunities: the open pipeline, its amount and weighted amount (R4).</summary>
     public const string OpportunityChanged = "erp-crm.opportunity-changed.v1";
 
     /// <summary>The patterns this module handles (the manifest's <c>Subscriptions</c>).</summary>
     public static IReadOnlyList<string> Subscriptions { get; } = 
-        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested, PayrollRunPosted, OpportunityChanged, DepreciationPosted, ClaimPosted, BudgetStatusChanged, AccountChanged, OrderChanged];
+        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested, PayrollRunPosted, OpportunityChanged, DepreciationPosted, ClaimPosted, BudgetStatusChanged, AccountChanged, OrderChanged, ProjectChanged];
 }

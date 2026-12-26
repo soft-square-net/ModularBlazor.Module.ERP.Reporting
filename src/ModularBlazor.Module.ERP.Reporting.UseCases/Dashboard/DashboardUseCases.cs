@@ -7,6 +7,7 @@ using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.ProductionAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.ProjectAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Cash;
 using ModularBlazor.Module.ERP.Reporting.UseCases.Companies;
@@ -20,7 +21,7 @@ namespace ModularBlazor.Module.ERP.Reporting.UseCases.Dashboard;
 /// </summary>
 public sealed record DashboardTileDto(string Code, string TitleEn, string TitleAr, string Value, string? DrillTo, bool HasData, string? DetailEn, string? DetailAr);
 
-/// <summary>The owner dashboard of a company, in the company's currency: up to ten tiles, in the order of <see cref="DashboardTiles.Codes"/>: only those the user may see in their source module (<see cref="DashboardTiles.SourcePermissions"/>).</summary>
+/// <summary>The owner dashboard of a company, in the company's currency: up to twelve tiles, in the order of <see cref="DashboardTiles.Codes"/>: only those the user may see in their source module (<see cref="DashboardTiles.SourcePermissions"/>).</summary>
 public sealed record DashboardDto(string CompanyCode, string NameEn, string NameAr, string BaseCurrency, DateTimeOffset GeneratedAt, IReadOnlyList<DashboardTileDto> Tiles);
 
 /// <summary>What the tiles are made from: the module's own rows of one company.</summary>
@@ -28,7 +29,7 @@ public sealed record DashboardInputs(
     IReadOnlyList<BankAccountCopy> Banks, IReadOnlyList<LedgerBalance> Balances, IReadOnlyList<OpenItemRow> Items, IReadOnlyList<SettlementRow> Settlements,
     bool AnySales, IReadOnlyList<SaleRow> MonthSales, IReadOnlyList<DeliveryCostRow> Costs, IReadOnlyList<StockDocumentCopy> StockDocuments,
     IReadOnlyList<PayrollCostRow> PayrollRows, IReadOnlyList<OpportunityCopy> Opportunities, IReadOnlyList<DepreciationRow> Depreciation, IReadOnlyList<ExpenseRow> Expenses,
-    IReadOnlyList<BudgetPlanRow>? Plans = null, IReadOnlyList<ActualMonth>? ActualMonths = null, IReadOnlyList<AccountTypeCopy>? AccountTypes = null, IReadOnlyList<ProductionOrderRow>? Production = null);
+    IReadOnlyList<BudgetPlanRow>? Plans = null, IReadOnlyList<ActualMonth>? ActualMonths = null, IReadOnlyList<AccountTypeCopy>? AccountTypes = null, IReadOnlyList<ProductionOrderRow>? Production = null, IReadOnlyList<ProjectRow>? Projects = null);
 
 /// <summary>The tiles from the module's own rows. Pure, so it is tested without a database. Money is shown to two decimals in the company's currency.</summary>
 public static class DashboardTiles
@@ -44,6 +45,7 @@ public static class DashboardTiles
     public const string Expenses = "expenses";
     public const string Budget = "budget";
     public const string Production = "production";
+    public const string Projects = "projects";
 
     /// <summary>
     /// The permission a tile's source module asks for the same figures (phase 11, H4). The dashboard shows a tile only to a user who holds it for the company too, so the card
@@ -53,10 +55,10 @@ public static class DashboardTiles
     {
         [Cash] = "erp-finance.bank.read", [Receivables] = "erp-finance.sales.read", [Payables] = "erp-finance.purchases.read", [Sales] = "erp-sales.orders.read",
         [Stock] = "erp-inventory.stock.read", [Payroll] = "erp-payroll.run.read", [Pipeline] = "erp-crm.opportunity.read", [Depreciation] = "erp-fixedassets.runs.read", [Expenses] = "erp-expenses.claims.read",
-        [Budget] = "erp-budgeting.budgets.read", [Production] = "erp-manufacturing.orders.read"
+        [Budget] = "erp-budgeting.budgets.read", [Production] = "erp-manufacturing.orders.read", [Projects] = "erp-projects.reports.read"
     };
 
-    public static IReadOnlyList<string> Codes { get; } = [Cash, Receivables, Payables, Sales, Stock, Payroll, Pipeline, Depreciation, Expenses, Budget, Production];
+    public static IReadOnlyList<string> Codes { get; } = [Cash, Receivables, Payables, Sales, Stock, Payroll, Pipeline, Depreciation, Expenses, Budget, Production, Projects];
 
     public const string NoValue = "-";
 
@@ -75,7 +77,7 @@ public static class DashboardTiles
         return
         [
             CashTile(currency, i), OpenTile(true, currency, today, flows, otherDocs, i), OpenTile(false, currency, today, flows, otherDocs, i), SalesTile(company, currency, now, today, i),
-            StockTile(currency, i), PayrollTile(currency, i), PipelineTile(currency, i), DepreciationTile(currency, today, i), ExpensesTile(currency, today, i), BudgetTile(currency, today, i), ProductionTile(currency, today, i)
+            StockTile(currency, i), PayrollTile(currency, i), PipelineTile(currency, i), DepreciationTile(currency, today, i), ExpensesTile(currency, today, i), BudgetTile(currency, today, i), ProductionTile(currency, today, i), ProjectsTile(currency, today, i)
         ];
     }
 
@@ -227,6 +229,23 @@ public static class DashboardTiles
             $"{Count(running)} in progress, {Count(waiting)} released; {Count(done.Count)} completed this month, cost {cost}", $"{Count(running)} قيد التنفيذ، {Count(waiting)} صادر؛ {Count(done.Count)} مكتمل هذا الشهر، التكلفة {cost}");
     }
 
+    /// <summary>
+    /// The active projects, with what this month billed, cost and left as margin over all projects, from totals per project and month (never a person, a rate or a line). Cost is the approved
+    /// hours at their cost rates, the booked expense claims and the supplier bills; billed is the posted invoices less credit notes, by the invoice's month.
+    /// </summary>
+    private static DashboardTileDto ProjectsTile(string currency, DateOnly today, DashboardInputs i)
+    {
+        const string drill = "erp-projects/reports";
+        var rows = (i.Projects ?? []).Where(r => string.Equals(r.Currency, currency, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (rows.Count == 0) return None(Projects, "Projects", "المشاريع", drill, "No project has arrived from Projects yet.", "لم يصل بعد مشروع من المشاريع.");
+        var active = rows.Count(r => r.Status == ProjectRow.Active);
+        var month = rows.SelectMany(r => r.Months).Where(m => m.Year == today.Year && m.Month == today.Month).ToList();
+        var (billed, cost) = (month.Sum(m => m.Billed), month.Sum(m => m.Cost));
+        var (b, c, margin) = (Money(billed, currency), Money(cost, currency), Money(billed - cost, currency));
+        return new(Projects, "Projects", "المشاريع", Count(active), drill, true,
+            $"{Count(active)} active; this month billed {b}, cost {c}, margin {margin}", $"{Count(active)} نشط؛ هذا الشهر المفوتر {b}، التكلفة {c}، الهامش {margin}");
+    }
+
     private static DashboardTileDto PipelineTile(string currency, DashboardInputs i)
     {
         const string drill = "erp-crm/opportunities";
@@ -252,7 +271,7 @@ public sealed class DashboardService(
     CompanyAccess companies, IReadRepository<BankAccountCopy> banks, IReadRepository<LedgerBalance> balances, IReadRepository<OpenItemRow> items, IReadRepository<SettlementRow> settlements,
     IReadRepository<SaleRow> sales, IReadRepository<DeliveryCostRow> costs, IReadRepository<StockDocumentCopy> stockDocuments, IReadRepository<PayrollCostRow> payroll,
     IReadRepository<OpportunityCopy> opportunities, IReadRepository<DepreciationRow> depreciation, IReadRepository<ExpenseRow> expenses,
-    IReadRepository<BudgetPlanRow> plans, IReadRepository<ActualMonth> actualMonths, IReadRepository<AccountTypeCopy> accountTypes, IReadRepository<ProductionOrderRow> production, TimeProvider clock)
+    IReadRepository<BudgetPlanRow> plans, IReadRepository<ActualMonth> actualMonths, IReadRepository<AccountTypeCopy> accountTypes, IReadRepository<ProductionOrderRow> production, IReadRepository<ProjectRow> projects, TimeProvider clock)
 {
     public async Task<Result<DashboardDto>> BuildAsync(string company, CancellationToken ct)
     {
@@ -271,7 +290,7 @@ public sealed class DashboardService(
             await payroll.ListAsync(new PayrollCostRowsOfCompanyAllSpec(c.Code), ct), await opportunities.ListAsync(new OpportunitiesOfCompanySpec(c.Code), ct),
             await depreciation.ListAsync(new DepreciationRowsOfCompanySpec(c.Code), ct), await expenses.ListAsync(new ExpenseRowsOfCompanySpec(c.Code), ct),
             await plans.ListAsync(new BudgetPlanRowsOfCompanySpec(c.Code), ct), await actualMonths.ListAsync(new ActualMonthsOfCompanySpec(c.Code, today.Year), ct),
-            await accountTypes.ListAsync(new AccountTypesOfCompanySpec(c.Code), ct), await production.ListAsync(new ProductionOrdersOfCompanySpec(c.Code), ct));
+            await accountTypes.ListAsync(new AccountTypesOfCompanySpec(c.Code), ct), await production.ListAsync(new ProductionOrdersOfCompanySpec(c.Code), ct), await projects.ListAsync(new ProjectRowsOfCompanySpec(c.Code), ct));
         var tiles = new List<DashboardTileDto>();
         foreach (var tile in DashboardTiles.Build(c.Code, c.BaseCurrency, now, inputs))
             if (!DashboardTiles.SourcePermissions.TryGetValue(tile.Code, out var needed) || await companies.HoldsAsync(needed, c.Code, ct)) tiles.Add(tile);

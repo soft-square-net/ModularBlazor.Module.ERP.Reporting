@@ -49,7 +49,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         new(access, new EfRepository<BankAccountCopy>(context), new EfRepository<LedgerBalance>(context), new EfRepository<OpenItemRow>(context), new EfRepository<SettlementRow>(context),
             new EfRepository<SaleRow>(context), new EfRepository<DeliveryCostRow>(context), new EfRepository<StockDocumentCopy>(context), new EfRepository<PayrollCostRow>(context),
             new EfRepository<OpportunityCopy>(context), new EfRepository<Core.DepreciationAggregate.DepreciationRow>(context), new EfRepository<Core.ExpenseAggregate.ExpenseRow>(context),
-            new EfRepository<Core.BudgetAggregate.BudgetPlanRow>(context), new EfRepository<Core.BudgetAggregate.ActualMonth>(context), new EfRepository<Core.BudgetAggregate.AccountTypeCopy>(context), new EfRepository<Core.ProductionAggregate.ProductionOrderRow>(context), clock);
+            new EfRepository<Core.BudgetAggregate.BudgetPlanRow>(context), new EfRepository<Core.BudgetAggregate.ActualMonth>(context), new EfRepository<Core.BudgetAggregate.AccountTypeCopy>(context), new EfRepository<Core.ProductionAggregate.ProductionOrderRow>(context), new EfRepository<Core.ProjectAggregate.ProjectRow>(context), clock);
 
     private static DashboardService Service(ReportingDbContext context, IAccessScopes? access = null) =>
         Service(context, new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), access ?? new Access(AccessScope.Tenant)), new Clock());
@@ -269,7 +269,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         dashboard.Tiles.Select(t => (t.Code, t.HasData, t.Value)).ShouldBe(
         [
             ("cash", true, "10,400.00 EGP"), ("receivables", true, "740.00 EGP"), ("payables", true, "912.00 EGP"), ("sales", true, "300.00 EGP"), ("stock", true, "1,000.00 EGP"),
-            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-"), ("budget", false, "-"), ("production", false, "-")
+            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-"), ("budget", false, "-"), ("production", false, "-"), ("projects", false, "-")
         ]);
         dashboard.Tiles.Single(t => t.Code == "receivables").DetailEn.ShouldBe("Overdue 740.00 EGP");
         dashboard.Tiles.Single(t => t.Code == "pipeline").DetailEn.ShouldBe("Weighted 2,500.00 EGP, 1 open deal(s)");
@@ -325,5 +325,29 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Production);
         (tile.HasData, tile.Value).ShouldBe((true, "1"));
         tile.DetailEn.ShouldBe("1 in progress, 0 released; 1 completed this month, cost 850.00 EGP");
+    }
+
+    private static async Task HearProject(ReportingDbContext context, string code, string status, long version, params object[] months)
+    {
+        var data = new { companyCode = "HQ", projectCode = code, nameEn = "Website", nameAr = "موقع", status, billingType = "time-and-materials", currency = "EGP", version, months };
+        await new UseCases.ProjectTile.ProjectChangedHandler(new EfRepository<Core.ProjectAggregate.ProjectRow>(context)).HandleAsync(Envelope(ReportingEvents.ProjectChanged, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task TheProjectsTileKeepsTheNewestSendOfAProjectWithItsMonthsAndIgnoresAnOlderOne()
+    {
+        await using var context = await TenantAsync("dash-proj1");
+
+        await HearProject(context, "WEB", "draft", 100);
+        await HearProject(context, "web", "active", 300, new { year = 2027, month = 6, cost = 1300m, billed = 1200m });
+        await HearProject(context, "WEB", "draft", 200);                                   // an older send, late: nothing changes
+        await HearProject(context, "APP", "completed", 150, new { year = 2027, month = 6, cost = 200m, billed = 900m }, new { year = 2027, month = 5, cost = 1m, billed = 1m });
+
+        await using var read = database.For("dash-proj1");
+        (await read.Projects.CountAsync(Ct)).ShouldBe(2);
+        var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Projects);
+        (tile.HasData, tile.Value).ShouldBe((true, "1"));
+        tile.DetailEn.ShouldBe("1 active; this month billed 2,100.00 EGP, cost 1,500.00 EGP, margin 600.00 EGP");
     }
 }

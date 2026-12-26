@@ -10,6 +10,7 @@ using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.ProductionAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.ProjectAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.SalesAggregate;
 
 namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data;
@@ -43,6 +44,7 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
     public DbSet<ExpenseRow> ExpenseRows => Set<ExpenseRow>();
     public DbSet<BudgetPlanRow> BudgetPlanRows => Set<BudgetPlanRow>();
     public DbSet<ProductionOrderRow> ProductionOrders => Set<ProductionOrderRow>();
+    public DbSet<ProjectRow> Projects => Set<ProjectRow>();
     public DbSet<ActualMonth> ActualMonths => Set<ActualMonth>();
     public DbSet<ActualEntryMark> ActualEntryMarks => Set<ActualEntryMark>();
     public DbSet<AccountTypeCopy> AccountTypes => Set<AccountTypeCopy>();
