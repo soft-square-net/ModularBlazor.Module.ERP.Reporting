@@ -17,8 +17,8 @@ public sealed class DashboardTilesRules
         bool anySales = false, IEnumerable<SaleRow>? monthSales = null, IEnumerable<DeliveryCostRow>? costs = null, IEnumerable<StockDocumentCopy>? stock = null,
         IEnumerable<PayrollCostRow>? payroll = null, IEnumerable<OpportunityCopy>? opportunities = null, IEnumerable<Core.DepreciationAggregate.DepreciationRow>? depreciation = null,
         IEnumerable<Core.ExpenseAggregate.ExpenseRow>? expenses = null,
-        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null, IEnumerable<Core.ProductionAggregate.ProductionOrderRow>? production = null, IEnumerable<Core.ProjectAggregate.ProjectRow>? projects = null) =>
-        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []], [.. production ?? []], [.. projects ?? []]);
+        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null, IEnumerable<Core.ProductionAggregate.ProductionOrderRow>? production = null, IEnumerable<Core.ProjectAggregate.ProjectRow>? projects = null, IEnumerable<Core.GroupRunAggregate.GroupRunRow>? groupRuns = null) =>
+        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []], [.. production ?? []], [.. projects ?? []], [.. groupRuns ?? []]);
 
     private static DashboardTileDto Tile(DashboardInputs i, string code) => DashboardTiles.Build("HQ", "EGP", Now, i).Single(t => t.Code == code);
 
@@ -42,7 +42,7 @@ public sealed class DashboardTilesRules
         tiles.ToDictionary(t => t.Code, t => t.DrillTo).ShouldBe(new Dictionary<string, string?>
         {
             ["cash"] = "erp-reporting/cash-flow", ["receivables"] = "erp-finance/ageing", ["payables"] = "erp-finance/ageing", ["sales"] = "erp-reporting/sales",
-            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets", ["production"] = "erp-manufacturing/reports", ["projects"] = "erp-projects/reports"
+            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets", ["production"] = "erp-manufacturing/reports", ["projects"] = "erp-projects/reports", ["group"] = "erp-consolidation/runs"
         });
     }
 
@@ -343,7 +343,7 @@ public sealed class DashboardTilesRules
     {
         Tile(Inputs(), "projects").HasData.ShouldBeFalse();
         DashboardTiles.SourcePermissions[DashboardTiles.Projects].ShouldBe("erp-projects.reports.read");
-        DashboardTiles.Codes[^1].ShouldBe("projects");
+        DashboardTiles.Codes[^2].ShouldBe("projects");
     }
 
     [Fact]
@@ -365,5 +365,46 @@ public sealed class DashboardTilesRules
         row.Apply("BOOK", "in-progress", 100m, 0m, 50m, 0m, "EGP", null, 2).ShouldBeTrue();
         row.Apply("BOOK", "released", 100m, 0m, 0m, 0m, "EGP", null, 2).ShouldBeFalse();
         (row.Status, row.IssuedMaterials, row.SourceVersion).ShouldBe(("in-progress", 50m, 2));
+    }
+
+    private static Core.GroupRunAggregate.GroupRunRow Run(string group, int year, int month, string status, decimal profit, long version = 1, string currency = "USD") =>
+        Core.GroupRunAggregate.GroupRunRow.Create("HQ", group, year, month, status, currency, profit + 100m, 100m, profit, version);
+
+    [Fact]
+    public void TheGroupTileShowsTheLatestFinalRunsProfitInTheGroupsOwnCurrency()
+    {
+        var tile = Tile(Inputs(groupRuns: [Run("NILE", 2027, 4, "final", 500m), Run("NILE", 2027, 5, "final", 800m), Run("NILE", 2027, 6, "reopened", 0m)]), "group");
+
+        (tile.HasData, tile.Value, tile.DrillTo).ShouldBe((true, "800.00 USD", "erp-consolidation/runs"));
+        tile.DetailEn.ShouldBe("Group NILE, profit this year to 2027-05: revenue 900.00 USD, expenses 100.00 USD");
+        tile.DetailAr.ShouldContain("900.00");
+    }
+
+    [Fact]
+    public void TheGroupTileWithSeveralGroupsCountsThemAndListsTheLatestOfEach()
+    {
+        var tile = Tile(Inputs(groupRuns: [Run("NILE", 2027, 5, "final", 800m), Run("ATLAS", 2027, 3, "final", -50m, currency: "EUR"), Run("DRAFT", 2027, 5, "reopened", 0m)]), "group");
+
+        (tile.Value, tile.DetailEn).ShouldBe(("2", "2 groups with a final run: ATLAS 2027-03: -50.00 EUR; NILE 2027-05: 800.00 USD"));
+    }
+
+    [Fact]
+    public void TheGroupTileWithNoFinalRunSaysNoDataAndNeedsTheRunsReadPermission()
+    {
+        Tile(Inputs(groupRuns: [Run("NILE", 2027, 5, "reopened", 0m)]), "group").HasData.ShouldBeFalse();
+        DashboardTiles.SourcePermissions[DashboardTiles.Group].ShouldBe("erp-consolidation.runs.read");
+        DashboardTiles.Codes[^1].ShouldBe("group");
+    }
+
+    [Fact]
+    public void AGroupRunRowTakesANewerSendAndIgnoresAnOlderOne()
+    {
+        var row = Run("nile", 2027, 5, "reopened", 0m, 10);
+
+        row.Apply("final", "usd", 900m, 100m, 800m, 11).ShouldBeTrue();
+        row.Apply("reopened", "usd", 0m, 0m, 0m, 11).ShouldBeFalse();
+        row.Apply("reopened", "usd", 0m, 0m, 0m, 5).ShouldBeFalse();
+
+        (row.GroupCode, row.Status, row.Currency, row.Profit, row.SourceVersion).ShouldBe(("NILE", "final", "USD", 800m, 11L));
     }
 }

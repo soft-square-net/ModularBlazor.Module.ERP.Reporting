@@ -6,6 +6,7 @@ using ModularBlazor.Module.ERP.Reporting.Core.CashAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.DepreciationAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.GroupRunAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.ProductionAggregate;
@@ -337,5 +338,21 @@ public sealed class ProjectRowConfiguration : IEntityTypeConfiguration<ProjectRo
         row.Property(r => r.MonthsJson).IsRequired();
         row.Ignore(r => r.Months);
         row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.ProjectCode }).IsUnique();
+    }
+}
+
+public sealed class GroupRunRowConfiguration : IEntityTypeConfiguration<GroupRunRow>
+{
+    public void Configure(EntityTypeBuilder<GroupRunRow> row)
+    {
+        row.ToTable("group_run_rows");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.GroupCode).HasMaxLength(20);
+        row.Property(r => r.Status).HasMaxLength(20);
+        row.Property(r => r.Currency).HasMaxLength(3);
+        row.Property(r => r.Revenue).HasPrecision(18, 2);
+        row.Property(r => r.Expenses).HasPrecision(18, 2);
+        row.Property(r => r.Profit).HasPrecision(18, 2);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.GroupCode, r.Year, r.Month }).IsUnique();
     }
 }

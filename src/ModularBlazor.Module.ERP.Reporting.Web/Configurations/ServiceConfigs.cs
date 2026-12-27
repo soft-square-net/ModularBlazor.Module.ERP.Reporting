@@ -54,6 +54,8 @@ public static class ServiceConfigs
 
         // Phase 15: the projects tile (projects from Projects).
         services.AddIntegrationHandler<UseCases.ProjectTile.ProjectChangedHandler>(ReportingEvents.ProjectChanged);
+        // Phase 16: the Group tile (runs from Consolidation, shown on the parent company's dashboard).
+        services.AddIntegrationHandler<UseCases.GroupTile.RunChangedHandler>(ReportingEvents.GroupRunChanged);
         // R4: the dashboard's pipeline tile.
         services.AddIntegrationHandler<OpportunityChangedHandler>(ReportingEvents.OpportunityChanged);
 
