@@ -17,8 +17,8 @@ public sealed class DashboardTilesRules
         bool anySales = false, IEnumerable<SaleRow>? monthSales = null, IEnumerable<DeliveryCostRow>? costs = null, IEnumerable<StockDocumentCopy>? stock = null,
         IEnumerable<PayrollCostRow>? payroll = null, IEnumerable<OpportunityCopy>? opportunities = null, IEnumerable<Core.DepreciationAggregate.DepreciationRow>? depreciation = null,
         IEnumerable<Core.ExpenseAggregate.ExpenseRow>? expenses = null,
-        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null, IEnumerable<Core.ProductionAggregate.ProductionOrderRow>? production = null, IEnumerable<Core.ProjectAggregate.ProjectRow>? projects = null, IEnumerable<Core.GroupRunAggregate.GroupRunRow>? groupRuns = null) =>
-        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []], [.. production ?? []], [.. projects ?? []], [.. groupRuns ?? []]);
+        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null, IEnumerable<Core.ProductionAggregate.ProductionOrderRow>? production = null, IEnumerable<Core.ProjectAggregate.ProjectRow>? projects = null, IEnumerable<Core.GroupRunAggregate.GroupRunRow>? groupRuns = null, IEnumerable<Core.TaxReturnAggregate.TaxReturnRow>? taxReturns = null) =>
+        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []], [.. production ?? []], [.. projects ?? []], [.. groupRuns ?? []], [.. taxReturns ?? []]);
 
     private static DashboardTileDto Tile(DashboardInputs i, string code) => DashboardTiles.Build("HQ", "EGP", Now, i).Single(t => t.Code == code);
 
@@ -42,7 +42,7 @@ public sealed class DashboardTilesRules
         tiles.ToDictionary(t => t.Code, t => t.DrillTo).ShouldBe(new Dictionary<string, string?>
         {
             ["cash"] = "erp-reporting/cash-flow", ["receivables"] = "erp-finance/ageing", ["payables"] = "erp-finance/ageing", ["sales"] = "erp-reporting/sales",
-            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets", ["production"] = "erp-manufacturing/reports", ["projects"] = "erp-projects/reports", ["group"] = "erp-consolidation/runs"
+            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets", ["production"] = "erp-manufacturing/reports", ["projects"] = "erp-projects/reports", ["group"] = "erp-consolidation/runs", ["tax"] = "erp-tax/returns"
         });
     }
 
@@ -343,7 +343,7 @@ public sealed class DashboardTilesRules
     {
         Tile(Inputs(), "projects").HasData.ShouldBeFalse();
         DashboardTiles.SourcePermissions[DashboardTiles.Projects].ShouldBe("erp-projects.reports.read");
-        DashboardTiles.Codes[^2].ShouldBe("projects");
+        DashboardTiles.Codes[^3].ShouldBe("projects");
     }
 
     [Fact]
@@ -393,7 +393,7 @@ public sealed class DashboardTilesRules
     {
         Tile(Inputs(groupRuns: [Run("NILE", 2027, 5, "reopened", 0m)]), "group").HasData.ShouldBeFalse();
         DashboardTiles.SourcePermissions[DashboardTiles.Group].ShouldBe("erp-consolidation.runs.read");
-        DashboardTiles.Codes[^1].ShouldBe("group");
+        DashboardTiles.Codes[^2].ShouldBe("group");
     }
 
     [Fact]
@@ -406,5 +406,40 @@ public sealed class DashboardTilesRules
         row.Apply("reopened", "usd", 0m, 0m, 0m, 5).ShouldBeFalse();
 
         (row.GroupCode, row.Status, row.Currency, row.Profit, row.SourceVersion).ShouldBe(("NILE", "final", "USD", 800m, 11L));
+    }
+
+    private static Core.TaxReturnAggregate.TaxReturnRow Filed(int year, int period, int revision, decimal payable, long version = 1, decimal carried = 0m) =>
+        Core.TaxReturnAggregate.TaxReturnRow.Create("HQ", year, period, "monthly", new DateOnly(year, period, 1), new DateOnly(year, period, 28), revision, revision == 1 ? "filed" : "amended", 126m, 70m, payable, carried, version);
+
+    [Fact]
+    public void TheTaxTileShowsTheLatestFiledPeriodsPayableAndSaysWhenItWasAmended()
+    {
+        var filed = Tile(Inputs(taxReturns: [Filed(2027, 2, 1, 10m), Filed(2027, 3, 1, 56m)]), "tax");
+        var amended = Tile(Inputs(taxReturns: [Filed(2027, 3, 2, 70m, 2, 5m)]), "tax");
+
+        (filed.HasData, filed.Value, filed.DrillTo).ShouldBe((true, "56.00 EGP", "erp-tax/returns"));
+        filed.DetailEn.ShouldBe("VAT return 2027-03 (filed): output 126.00 EGP, input 70.00 EGP, carried forward 0.00 EGP");
+        amended.DetailEn.ShouldContain("amended, revision 2");
+        amended.DetailEn.ShouldContain("carried forward 5.00 EGP");
+        amended.DetailAr.ShouldContain("معدل");
+    }
+
+    [Fact]
+    public void TheTaxTileWithNoFiledReturnSaysNoDataAndNeedsTheReturnsReadPermission()
+    {
+        Tile(Inputs(), "tax").HasData.ShouldBeFalse();
+        DashboardTiles.SourcePermissions[DashboardTiles.Tax].ShouldBe("erp-tax.returns.read");
+        DashboardTiles.Codes[^1].ShouldBe("tax");
+    }
+
+    [Fact]
+    public void ATaxReturnRowTakesANewerSendAndIgnoresAnOlderOne()
+    {
+        var row = Filed(2027, 3, 1, 56m, 10);
+
+        row.Apply("monthly", new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 31), 2, "amended", 140m, 70m, 70m, 0m, 11).ShouldBeTrue();
+        row.Apply("monthly", new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 31), 1, "filed", 126m, 70m, 56m, 0m, 11).ShouldBeFalse();
+
+        (row.Revision, row.Status, row.Payable, row.SourceVersion).ShouldBe((2, "amended", 70m, 11L));
     }
 }

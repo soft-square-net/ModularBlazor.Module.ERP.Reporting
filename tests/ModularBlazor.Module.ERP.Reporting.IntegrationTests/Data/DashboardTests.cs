@@ -49,7 +49,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         new(access, new EfRepository<BankAccountCopy>(context), new EfRepository<LedgerBalance>(context), new EfRepository<OpenItemRow>(context), new EfRepository<SettlementRow>(context),
             new EfRepository<SaleRow>(context), new EfRepository<DeliveryCostRow>(context), new EfRepository<StockDocumentCopy>(context), new EfRepository<PayrollCostRow>(context),
             new EfRepository<OpportunityCopy>(context), new EfRepository<Core.DepreciationAggregate.DepreciationRow>(context), new EfRepository<Core.ExpenseAggregate.ExpenseRow>(context),
-            new EfRepository<Core.BudgetAggregate.BudgetPlanRow>(context), new EfRepository<Core.BudgetAggregate.ActualMonth>(context), new EfRepository<Core.BudgetAggregate.AccountTypeCopy>(context), new EfRepository<Core.ProductionAggregate.ProductionOrderRow>(context), new EfRepository<Core.ProjectAggregate.ProjectRow>(context), new EfRepository<Core.GroupRunAggregate.GroupRunRow>(context), clock);
+            new EfRepository<Core.BudgetAggregate.BudgetPlanRow>(context), new EfRepository<Core.BudgetAggregate.ActualMonth>(context), new EfRepository<Core.BudgetAggregate.AccountTypeCopy>(context), new EfRepository<Core.ProductionAggregate.ProductionOrderRow>(context), new EfRepository<Core.ProjectAggregate.ProjectRow>(context), new EfRepository<Core.GroupRunAggregate.GroupRunRow>(context), new EfRepository<Core.TaxReturnAggregate.TaxReturnRow>(context), clock);
 
     private static DashboardService Service(ReportingDbContext context, IAccessScopes? access = null) =>
         Service(context, new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), access ?? new Access(AccessScope.Tenant)), new Clock());
@@ -269,7 +269,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         dashboard.Tiles.Select(t => (t.Code, t.HasData, t.Value)).ShouldBe(
         [
             ("cash", true, "10,400.00 EGP"), ("receivables", true, "740.00 EGP"), ("payables", true, "912.00 EGP"), ("sales", true, "300.00 EGP"), ("stock", true, "1,000.00 EGP"),
-            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-"), ("budget", false, "-"), ("production", false, "-"), ("projects", false, "-"), ("group", false, "-")
+            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-"), ("budget", false, "-"), ("production", false, "-"), ("projects", false, "-"), ("group", false, "-"), ("tax", false, "-")
         ]);
         dashboard.Tiles.Single(t => t.Code == "receivables").DetailEn.ShouldBe("Overdue 740.00 EGP");
         dashboard.Tiles.Single(t => t.Code == "pipeline").DetailEn.ShouldBe("Weighted 2,500.00 EGP, 1 open deal(s)");
@@ -375,5 +375,29 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         await HearRun(context, "NILE", "HQ", 5, "reopened", 0m, 400);                       // reopened later: the tile goes quiet
         await using var again = database.For("dash-group1");
         (await Service(again).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Group).HasData.ShouldBeFalse();
+    }
+
+    private static async Task HearFiled(ReportingDbContext context, string company, int period, int revision, decimal payable, long version)
+    {
+        var data = new { companyCode = company, year = 2027, period, frequency = "monthly", start = "2027-03-01", end = "2027-03-31", revision, status = revision == 1 ? "filed" : "amended", output = 126m, input = 70m, payable, carriedOut = 0m, version };
+        await new UseCases.TaxTile.ReturnFiledHandler(new EfRepository<Core.TaxReturnAggregate.TaxReturnRow>(context)).HandleAsync(Envelope(ReportingEvents.TaxReturnFiled, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task TheTaxTileIsOnThatCompanysDashboardOnlyAndFollowsTheNewestFilingEvent()
+    {
+        await using var context = await TenantAsync("dash-tax1");
+
+        await HearFiled(context, "hq", 3, 1, 56m, 300);
+        await HearFiled(context, "HQ", 3, 2, 70m, 400);                    // an amendment: replaces it
+        await HearFiled(context, "HQ", 3, 1, 56m, 300);                    // the first again (a replay): ignored
+        await HearFiled(context, "BR", 3, 1, 5m, 300);                     // another company
+
+        await using var read = database.For("dash-tax1");
+        (await read.TaxReturns.CountAsync(Ct)).ShouldBe(2);
+        var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Tax);
+        (tile.HasData, tile.Value).ShouldBe((true, "70.00 EGP"));
+        tile.DetailEn.ShouldContain("amended, revision 2");
     }
 }

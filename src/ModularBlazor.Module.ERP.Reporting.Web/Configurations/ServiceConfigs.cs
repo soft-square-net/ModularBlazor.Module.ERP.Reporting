@@ -56,6 +56,9 @@ public static class ServiceConfigs
         services.AddIntegrationHandler<UseCases.ProjectTile.ProjectChangedHandler>(ReportingEvents.ProjectChanged);
         // Phase 16: the Group tile (runs from Consolidation, shown on the parent company's dashboard).
         services.AddIntegrationHandler<UseCases.GroupTile.RunChangedHandler>(ReportingEvents.GroupRunChanged);
+
+        // Phase 17: the Tax tile (filed VAT returns from Tax).
+        services.AddIntegrationHandler<UseCases.TaxTile.ReturnFiledHandler>(ReportingEvents.TaxReturnFiled);
         // R4: the dashboard's pipeline tile.
         services.AddIntegrationHandler<OpportunityChangedHandler>(ReportingEvents.OpportunityChanged);
 

@@ -7,6 +7,7 @@ using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.DepreciationAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.GroupRunAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.TaxReturnAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.ProductionAggregate;
@@ -354,5 +355,21 @@ public sealed class GroupRunRowConfiguration : IEntityTypeConfiguration<GroupRun
         row.Property(r => r.Expenses).HasPrecision(18, 2);
         row.Property(r => r.Profit).HasPrecision(18, 2);
         row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.GroupCode, r.Year, r.Month }).IsUnique();
+    }
+}
+
+public sealed class TaxReturnRowConfiguration : IEntityTypeConfiguration<TaxReturnRow>
+{
+    public void Configure(EntityTypeBuilder<TaxReturnRow> row)
+    {
+        row.ToTable("tax_return_rows");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.Frequency).HasMaxLength(20);
+        row.Property(r => r.Status).HasMaxLength(20);
+        row.Property(r => r.Output).HasPrecision(18, 2);
+        row.Property(r => r.Input).HasPrecision(18, 2);
+        row.Property(r => r.Payable).HasPrecision(18, 2);
+        row.Property(r => r.CarriedOut).HasPrecision(18, 2);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Year, r.Period }).IsUnique();
     }
 }
