@@ -22,6 +22,64 @@ namespace ModularBlazor.Module.ERP.Reporting.Infrastructure.Data.Migrations.Orac
 
             OracleModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("ModularBlazor.Module.ERP.Reporting.Core.BankReconciliationAggregate.BankReconciliationRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(10)");
+
+                    OraclePropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BankAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<decimal>("ClosingBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<string>("CompanyCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)");
+
+                    b.Property<decimal>("Difference")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)");
+
+                    b.Property<string>("FromDate")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)");
+
+                    b.Property<bool>("Signed")
+                        .HasColumnType("BOOLEAN");
+
+                    b.Property<int>("SourceVersion")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<int>("StatementId")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("ToDate")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "CompanyCode", "StatementId")
+                        .IsUnique();
+
+                    b.ToTable("erp_reporting_bank_reconciliation_rows", (string)null);
+                });
+
             modelBuilder.Entity("ModularBlazor.Module.ERP.Reporting.Core.BudgetAggregate.AccountTypeCopy", b =>
                 {
                     b.Property<int>("Id")

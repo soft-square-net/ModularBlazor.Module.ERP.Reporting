@@ -7,6 +7,7 @@ using ModularBlazor.Module.ERP.Reporting.Core.CompanyAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.DepreciationAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.GroupRunAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.BankReconciliationAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.TaxReturnAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
@@ -371,5 +372,18 @@ public sealed class TaxReturnRowConfiguration : IEntityTypeConfiguration<TaxRetu
         row.Property(r => r.Payable).HasPrecision(18, 2);
         row.Property(r => r.CarriedOut).HasPrecision(18, 2);
         row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.Year, r.Period }).IsUnique();
+    }
+}
+
+public sealed class BankReconciliationRowConfiguration : IEntityTypeConfiguration<BankReconciliationRow>
+{
+    public void Configure(EntityTypeBuilder<BankReconciliationRow> row)
+    {
+        row.ToTable("bank_reconciliation_rows");
+        row.Property(r => r.CompanyCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.BankAccountCode).HasMaxLength(Rules.CompanyCodeMaxLength);
+        row.Property(r => r.ClosingBalance).HasPrecision(18, 2);
+        row.Property(r => r.Difference).HasPrecision(18, 2);
+        row.HasIndex(r => new { r.TenantId, r.CompanyCode, r.StatementId }).IsUnique();
     }
 }

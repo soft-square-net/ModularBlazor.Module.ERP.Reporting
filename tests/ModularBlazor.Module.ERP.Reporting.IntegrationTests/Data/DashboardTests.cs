@@ -49,7 +49,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         new(access, new EfRepository<BankAccountCopy>(context), new EfRepository<LedgerBalance>(context), new EfRepository<OpenItemRow>(context), new EfRepository<SettlementRow>(context),
             new EfRepository<SaleRow>(context), new EfRepository<DeliveryCostRow>(context), new EfRepository<StockDocumentCopy>(context), new EfRepository<PayrollCostRow>(context),
             new EfRepository<OpportunityCopy>(context), new EfRepository<Core.DepreciationAggregate.DepreciationRow>(context), new EfRepository<Core.ExpenseAggregate.ExpenseRow>(context),
-            new EfRepository<Core.BudgetAggregate.BudgetPlanRow>(context), new EfRepository<Core.BudgetAggregate.ActualMonth>(context), new EfRepository<Core.BudgetAggregate.AccountTypeCopy>(context), new EfRepository<Core.ProductionAggregate.ProductionOrderRow>(context), new EfRepository<Core.ProjectAggregate.ProjectRow>(context), new EfRepository<Core.GroupRunAggregate.GroupRunRow>(context), new EfRepository<Core.TaxReturnAggregate.TaxReturnRow>(context), clock);
+            new EfRepository<Core.BudgetAggregate.BudgetPlanRow>(context), new EfRepository<Core.BudgetAggregate.ActualMonth>(context), new EfRepository<Core.BudgetAggregate.AccountTypeCopy>(context), new EfRepository<Core.ProductionAggregate.ProductionOrderRow>(context), new EfRepository<Core.ProjectAggregate.ProjectRow>(context), new EfRepository<Core.GroupRunAggregate.GroupRunRow>(context), new EfRepository<Core.TaxReturnAggregate.TaxReturnRow>(context), new EfRepository<Core.BankReconciliationAggregate.BankReconciliationRow>(context), clock);
 
     private static DashboardService Service(ReportingDbContext context, IAccessScopes? access = null) =>
         Service(context, new CompanyAccess(new CompanyDirectory(new EfRepository<CompanyCopy>(context), new NoCompanies()), access ?? new Access(AccessScope.Tenant)), new Clock());
@@ -269,7 +269,7 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         dashboard.Tiles.Select(t => (t.Code, t.HasData, t.Value)).ShouldBe(
         [
             ("cash", true, "10,400.00 EGP"), ("receivables", true, "740.00 EGP"), ("payables", true, "912.00 EGP"), ("sales", true, "300.00 EGP"), ("stock", true, "1,000.00 EGP"),
-            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-"), ("budget", false, "-"), ("production", false, "-"), ("projects", false, "-"), ("group", false, "-"), ("tax", false, "-")
+            ("payroll", true, "7,125.00 EGP"), ("pipeline", true, "10,000.00 EGP"), ("depreciation", false, "-"), ("expenses", false, "-"), ("budget", false, "-"), ("production", false, "-"), ("projects", false, "-"), ("group", false, "-"), ("tax", false, "-"), ("bank", false, "-")
         ]);
         dashboard.Tiles.Single(t => t.Code == "receivables").DetailEn.ShouldBe("Overdue 740.00 EGP");
         dashboard.Tiles.Single(t => t.Code == "pipeline").DetailEn.ShouldBe("Weighted 2,500.00 EGP, 1 open deal(s)");
@@ -399,5 +399,30 @@ public sealed class DashboardTests(PostgreSqlDatabase database) : IClassFixture<
         var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Tax);
         (tile.HasData, tile.Value).ShouldBe((true, "70.00 EGP"));
         tile.DetailEn.ShouldContain("amended, revision 2");
+    }
+
+    private static async Task HearReconciled(ReportingDbContext context, string company, int statement, bool signed, int version, decimal difference = 0m)
+    {
+        var data = new { companyCode = company, bankAccountCode = "CIB", statementId = statement, fromDate = "2027-03-01", toDate = "2027-03-31", openingBalance = 0m, closingBalance = 100m, difference, signed, by = "mona", at = "2027-04-02T10:00:00+00:00", reason = (string?)null, version };
+        await new UseCases.BankTile.BankReconciledHandler(new EfRepository<Core.BankReconciliationAggregate.BankReconciliationRow>(context)).HandleAsync(Envelope(ReportingEvents.BankReconciled, data), Ct);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task TheBankTileIsOnThatCompanysDashboardOnlyAndFollowsTheNewestReconciliationEvent()
+    {
+        await using var context = await TenantAsync("dash-bank1");
+
+        await HearReconciled(context, "hq", 7, true, 3);
+        await HearReconciled(context, "HQ", 7, false, 4);                  // reopened: replaces it
+        await HearReconciled(context, "HQ", 7, true, 3);                   // the signed one again (a replay): ignored
+        await HearReconciled(context, "HQ", 8, true, 2, -4m);
+        await HearReconciled(context, "BR", 7, true, 3);                   // another company
+
+        await using var read = database.For("dash-bank1");
+        (await read.BankReconciliations.CountAsync(Ct)).ShouldBe(3);
+        var tile = (await Service(read).BuildAsync("HQ", Ct)).Value.Tiles.Single(t => t.Code == DashboardTiles.Bank);
+        (tile.HasData, tile.Value).ShouldBe((true, "2027-03-31"));
+        tile.DetailEn.ShouldBe("1 statement(s) signed on 1 account(s); 1 with a difference (4.00 EGP); 1 reopened");
     }
 }

@@ -17,8 +17,8 @@ public sealed class DashboardTilesRules
         bool anySales = false, IEnumerable<SaleRow>? monthSales = null, IEnumerable<DeliveryCostRow>? costs = null, IEnumerable<StockDocumentCopy>? stock = null,
         IEnumerable<PayrollCostRow>? payroll = null, IEnumerable<OpportunityCopy>? opportunities = null, IEnumerable<Core.DepreciationAggregate.DepreciationRow>? depreciation = null,
         IEnumerable<Core.ExpenseAggregate.ExpenseRow>? expenses = null,
-        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null, IEnumerable<Core.ProductionAggregate.ProductionOrderRow>? production = null, IEnumerable<Core.ProjectAggregate.ProjectRow>? projects = null, IEnumerable<Core.GroupRunAggregate.GroupRunRow>? groupRuns = null, IEnumerable<Core.TaxReturnAggregate.TaxReturnRow>? taxReturns = null) =>
-        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []], [.. production ?? []], [.. projects ?? []], [.. groupRuns ?? []], [.. taxReturns ?? []]);
+        IEnumerable<Core.BudgetAggregate.BudgetPlanRow>? plans = null, IEnumerable<Core.BudgetAggregate.ActualMonth>? actuals = null, IEnumerable<Core.BudgetAggregate.AccountTypeCopy>? types = null, IEnumerable<Core.ProductionAggregate.ProductionOrderRow>? production = null, IEnumerable<Core.ProjectAggregate.ProjectRow>? projects = null, IEnumerable<Core.GroupRunAggregate.GroupRunRow>? groupRuns = null, IEnumerable<Core.TaxReturnAggregate.TaxReturnRow>? taxReturns = null, IEnumerable<Core.BankReconciliationAggregate.BankReconciliationRow>? bankReconciliations = null) =>
+        new([.. banks ?? []], [.. balances ?? []], [.. items ?? []], [.. settlements ?? []], anySales, [.. monthSales ?? []], [.. costs ?? []], [.. stock ?? []], [.. payroll ?? []], [.. opportunities ?? []], [.. depreciation ?? []], [.. expenses ?? []], [.. plans ?? []], [.. actuals ?? []], [.. types ?? []], [.. production ?? []], [.. projects ?? []], [.. groupRuns ?? []], [.. taxReturns ?? []], [.. bankReconciliations ?? []]);
 
     private static DashboardTileDto Tile(DashboardInputs i, string code) => DashboardTiles.Build("HQ", "EGP", Now, i).Single(t => t.Code == code);
 
@@ -42,7 +42,7 @@ public sealed class DashboardTilesRules
         tiles.ToDictionary(t => t.Code, t => t.DrillTo).ShouldBe(new Dictionary<string, string?>
         {
             ["cash"] = "erp-reporting/cash-flow", ["receivables"] = "erp-finance/ageing", ["payables"] = "erp-finance/ageing", ["sales"] = "erp-reporting/sales",
-            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets", ["production"] = "erp-manufacturing/reports", ["projects"] = "erp-projects/reports", ["group"] = "erp-consolidation/runs", ["tax"] = "erp-tax/returns"
+            ["stock"] = "erp-inventory/stock-value", ["payroll"] = "erp-reporting/payroll-cost", ["pipeline"] = "erp-crm/opportunities", ["depreciation"] = "erp-fixedassets/reports", ["expenses"] = "erp-expenses/reports", ["budget"] = "erp-budgeting/budgets", ["production"] = "erp-manufacturing/reports", ["projects"] = "erp-projects/reports", ["group"] = "erp-consolidation/runs", ["tax"] = "erp-tax/returns", ["bank"] = "erp-finance/reconciliation"
         });
     }
 
@@ -343,7 +343,7 @@ public sealed class DashboardTilesRules
     {
         Tile(Inputs(), "projects").HasData.ShouldBeFalse();
         DashboardTiles.SourcePermissions[DashboardTiles.Projects].ShouldBe("erp-projects.reports.read");
-        DashboardTiles.Codes[^3].ShouldBe("projects");
+        DashboardTiles.Codes[^4].ShouldBe("projects");
     }
 
     [Fact]
@@ -393,7 +393,7 @@ public sealed class DashboardTilesRules
     {
         Tile(Inputs(groupRuns: [Run("NILE", 2027, 5, "reopened", 0m)]), "group").HasData.ShouldBeFalse();
         DashboardTiles.SourcePermissions[DashboardTiles.Group].ShouldBe("erp-consolidation.runs.read");
-        DashboardTiles.Codes[^2].ShouldBe("group");
+        DashboardTiles.Codes[^3].ShouldBe("group");
     }
 
     [Fact]
@@ -429,7 +429,7 @@ public sealed class DashboardTilesRules
     {
         Tile(Inputs(), "tax").HasData.ShouldBeFalse();
         DashboardTiles.SourcePermissions[DashboardTiles.Tax].ShouldBe("erp-tax.returns.read");
-        DashboardTiles.Codes[^1].ShouldBe("tax");
+        DashboardTiles.Codes[^2].ShouldBe("tax");
     }
 
     [Fact]
@@ -441,5 +441,41 @@ public sealed class DashboardTilesRules
         row.Apply("monthly", new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 31), 1, "filed", 126m, 70m, 56m, 0m, 11).ShouldBeFalse();
 
         (row.Revision, row.Status, row.Payable, row.SourceVersion).ShouldBe((2, "amended", 70m, 11L));
+    }
+
+    private static Core.BankReconciliationAggregate.BankReconciliationRow Recon(int id, string bank, int month, bool signed, decimal difference = 0m, int version = 1) =>
+        Core.BankReconciliationAggregate.BankReconciliationRow.Create("HQ", id, bank, new DateOnly(2027, month, 1), new DateOnly(2027, month, 28), 100m, difference, signed, version);
+
+    [Fact]
+    public void TheBankTileShowsTheLatestSignedPeriodEndAndCountsDifferencesAndReopenings()
+    {
+        var tile = Tile(Inputs(bankReconciliations: [Recon(1, "CIB", 2, true), Recon(2, "CIB", 3, true, -12.5m), Recon(3, "NBE", 3, true, 2.5m), Recon(4, "NBE", 4, false)]), "bank");
+
+        (tile.HasData, tile.Value, tile.DrillTo).ShouldBe((true, "2027-03-28", "erp-finance/reconciliation"));
+        tile.DetailEn.ShouldBe("3 statement(s) signed on 2 account(s); 2 with a difference (15.00 EGP); 1 reopened");
+        tile.DetailAr.ShouldNotBeNull().ShouldContain("15.00");
+    }
+
+    [Fact]
+    public void TheBankTileWithOnlyReopenedStatementsSaysNoneIsSignedAndWithNoRowsSaysNoData()
+    {
+        var reopened = Tile(Inputs(bankReconciliations: [Recon(1, "CIB", 3, false)]), "bank");
+
+        (reopened.HasData, reopened.Value).ShouldBe((true, "Not signed"));
+        Tile(Inputs(), "bank").HasData.ShouldBeFalse();
+        DashboardTiles.SourcePermissions[DashboardTiles.Bank].ShouldBe("erp-finance.reconciliation.read");
+        DashboardTiles.Codes[^1].ShouldBe("bank");
+    }
+
+    [Fact]
+    public void ABankReconciliationRowTakesANewerVersionAndIgnoresAnOlderOne()
+    {
+        var row = Recon(1, "CIB", 3, true, 0m, 5);
+
+        row.Apply("CIB", new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 31), 100m, 0m, false, 6).ShouldBeTrue();
+        row.Apply("CIB", new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 31), 100m, 0m, true, 6).ShouldBeFalse();
+        row.Apply("CIB", new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 31), 100m, 0m, true, 2).ShouldBeFalse();
+
+        (row.Signed, row.SourceVersion).ShouldBe((false, 6));
     }
 }

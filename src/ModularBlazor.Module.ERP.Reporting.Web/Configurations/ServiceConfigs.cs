@@ -59,6 +59,7 @@ public static class ServiceConfigs
 
         // Phase 17: the Tax tile (filed VAT returns from Tax).
         services.AddIntegrationHandler<UseCases.TaxTile.ReturnFiledHandler>(ReportingEvents.TaxReturnFiled);
+        services.AddIntegrationHandler<UseCases.BankTile.BankReconciledHandler>(ReportingEvents.BankReconciled);
         // R4: the dashboard's pipeline tile.
         services.AddIntegrationHandler<OpportunityChangedHandler>(ReportingEvents.OpportunityChanged);
 

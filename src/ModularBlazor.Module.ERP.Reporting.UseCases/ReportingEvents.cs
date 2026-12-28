@@ -63,10 +63,13 @@ public static class ReportingEvents
     /// <summary>Tax's VAT returns after they are filed or amended: the period's totals, for the Tax tile.</summary>
     public const string TaxReturnFiled = "erp-tax.return-filed.v1";
 
+    /// <summary>Finance's bank statements after they are signed off or reopened: the period, the closing balance and the difference, for the Bank tile.</summary>
+    public const string BankReconciled = "erp-finance.bank-reconciled.v1";
+
     /// <summary>CRM's opportunities: the open pipeline, its amount and weighted amount (R4).</summary>
     public const string OpportunityChanged = "erp-crm.opportunity-changed.v1";
 
     /// <summary>The patterns this module handles (the manifest's <c>Subscriptions</c>).</summary>
     public static IReadOnlyList<string> Subscriptions { get; } = 
-        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested, PayrollRunPosted, OpportunityChanged, DepreciationPosted, ClaimPosted, BudgetStatusChanged, AccountChanged, OrderChanged, ProjectChanged, GroupRunChanged, TaxReturnFiled];
+        [CompanyChanged, ItemChanged, SalesPosted, OrderDelivery, StockPosted, SalesOrderChanged, BankAccountChanged, JournalPosted, PurchasePosted, TreasuryPosted, PayrollPostingRequested, PayrollRunPosted, OpportunityChanged, DepreciationPosted, ClaimPosted, BudgetStatusChanged, AccountChanged, OrderChanged, ProjectChanged, GroupRunChanged, TaxReturnFiled, BankReconciled];
 }

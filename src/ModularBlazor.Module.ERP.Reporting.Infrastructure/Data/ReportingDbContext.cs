@@ -8,6 +8,7 @@ using ModularBlazor.Module.ERP.Reporting.Core.DepreciationAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.BudgetAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.ExpenseAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.GroupRunAggregate;
+using ModularBlazor.Module.ERP.Reporting.Core.BankReconciliationAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.TaxReturnAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PayrollAggregate;
 using ModularBlazor.Module.ERP.Reporting.Core.PipelineAggregate;
@@ -49,6 +50,7 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
     public DbSet<ProjectRow> Projects => Set<ProjectRow>();
     public DbSet<GroupRunRow> GroupRuns => Set<GroupRunRow>();
     public DbSet<TaxReturnRow> TaxReturns => Set<TaxReturnRow>();
+    public DbSet<BankReconciliationRow> BankReconciliations => Set<BankReconciliationRow>();
     public DbSet<ActualMonth> ActualMonths => Set<ActualMonth>();
     public DbSet<ActualEntryMark> ActualEntryMarks => Set<ActualEntryMark>();
     public DbSet<AccountTypeCopy> AccountTypes => Set<AccountTypeCopy>();
